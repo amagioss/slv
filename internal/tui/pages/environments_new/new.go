@@ -69,6 +69,7 @@ func NewNewEnvironmentPage(tui interfaces.TUIInterface) *NewEnvironmentPage {
 	return &NewEnvironmentPage{
 		BasePage:       *pages.NewBasePage(tui, "New Environment"),
 		currentStep:    StepProviderSelection,
+		quantumSafe:    true,
 		providerInputs: make(map[string]string),
 	}
 }
@@ -113,7 +114,7 @@ func (nep *NewEnvironmentPage) Refresh() {
 	nep.envName = ""
 	nep.envEmail = ""
 	nep.envTags = nil
-	nep.quantumSafe = false
+	nep.quantumSafe = true
 	nep.selectedProvider = ""
 	nep.providerInputs = make(map[string]string)
 	nep.addToProfile = false

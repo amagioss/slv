@@ -19,7 +19,8 @@ slv vault --vault <PATH_TO_VAULT> new [flags]
 | --env-search | String(s) | False | None | Share vault with environment based on search string |
 | --k8s-namespace | String | False | None | The kubernetes namespace to set for vault CR |
 | --k8s-secret | String | False | None | Construct a vault file based on a K8S secret (Use `-` to read from `stdin`)|
-| --quantum-safe | None | NA | NA | Use Quantum Resistant Cryptography (Kyber1024) |
+| --quantum-safe | None | NA | On | Use post-quantum hybrid cryptography (X25519 + ML-KEM-1024) |
+| --ecc | None | NA | NA | Use classic ECC instead of post-quantum |
 | --name | String | False | None | Name of the vault — defaults to the file's base name |
 | --hash | None | NA | NA | Enables hashing by preserving a partial hash of the actual secret for the purpose of validating secret rotation [Not recommended, though it might be difficult to brute-force] |
 | --vault | String | True | NA | Path to the SLV Vault file |

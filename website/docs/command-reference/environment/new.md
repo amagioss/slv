@@ -11,7 +11,8 @@ slv env new [flags]
 #### Flags:
 | Flag | Arguments | Required | Default | Description |
 | -- | -- | -- | -- | -- |
-| --quantum-safe | None | NA | NA| Use Quantum Resistant Cryptography (Kyber1024) |
+| --quantum-safe | None | NA | On | Use post-quantum hybrid cryptography (X25519 + ML-KEM-1024) |
+| --ecc | None | NA | NA | Use classic ECC instead of post-quantum |
 | --help | None | NA | NA| Help text for `slv env new` |
 
 #### Commands Available:
@@ -34,11 +35,11 @@ slv env new self [flags]
 
 #### Usage:
 ```bash
-# For quantum safe environment
-slv env new -q self --email <EMAIL_ADDRESS> --name <ENVIRONMENT_NAME> --tags <TAGS>
-
-# For a regular environment
+# Post-quantum environment (default)
 slv env new self --email <EMAIL_ADDRESS> --name <ENVIRONMENT_NAME> --tags <TAGS>
+
+# Classic ECC environment (opt out of post-quantum)
+slv env new --ecc self --email <EMAIL_ADDRESS> --name <ENVIRONMENT_NAME> --tags <TAGS>
 ```
 
 #### Example:

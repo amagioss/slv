@@ -74,7 +74,7 @@ type newVaultRequest struct {
 	Name         string   `json:"name,omitempty"`
 	K8sNamespace string   `json:"k8sNamespace,omitempty"`
 	Hash         bool     `json:"hash,omitempty"`
-	QuantumSafe  bool     `json:"quantumSafe,omitempty"`
+	QuantumSafe  *bool    `json:"quantumSafe,omitempty"`
 	PublicKeys   []string `json:"publicKeys,omitempty"`
 }
 
@@ -92,7 +92,9 @@ func newVault(context *gin.Context) {
 		}
 		request.VaultFile = filepath.Join(dir, request.VaultFile)
 	}
-	vault, err := helpers.NewVault(request.VaultFile, request.Name, request.K8sNamespace, request.Hash, request.QuantumSafe, request.PublicKeys)
+	// Post-quantum is the default; only an explicit false opts out.
+	quantumSafe := request.QuantumSafe == nil || *request.QuantumSafe
+	vault, err := helpers.NewVault(request.VaultFile, request.Name, request.K8sNamespace, request.Hash, quantumSafe, request.PublicKeys)
 	if err != nil {
 		context.AbortWithStatusJSON(http.StatusInternalServerError, apiResponse{Success: false, Error: err.Error()})
 		return

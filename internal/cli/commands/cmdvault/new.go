@@ -19,6 +19,8 @@ func vaultNewCommand() *cobra.Command {
 			Run: func(cmd *cobra.Command, args []string) {
 				vaultFile := cmd.Flag(vaultFileFlag.Name).Value.String()
 				pq, _ := cmd.Flags().GetBool(utils.QuantumSafeFlag.Name)
+				ecc, _ := cmd.Flags().GetBool(utils.EccFlag.Name)
+				pq = pq && !ecc
 				publicKeys, err := cmdenv.GetPublicKeys(cmd, true, pq)
 				if err != nil {
 					utils.ExitOnError(err)
@@ -43,7 +45,8 @@ func vaultNewCommand() *cobra.Command {
 		vaultNewCmd.Flags().StringP(vaultNameFlag.Name, vaultNameFlag.Shorthand, "", vaultNameFlag.Usage)
 		vaultNewCmd.Flags().StringP(vaultK8sNamespaceFlag.Name, vaultK8sNamespaceFlag.Shorthand, "", vaultK8sNamespaceFlag.Usage)
 		vaultNewCmd.Flags().BoolP(vaultEnableHashingFlag.Name, vaultEnableHashingFlag.Shorthand, false, vaultEnableHashingFlag.Usage)
-		vaultNewCmd.Flags().BoolP(utils.QuantumSafeFlag.Name, utils.QuantumSafeFlag.Shorthand, false, utils.QuantumSafeFlag.Usage)
+		vaultNewCmd.Flags().BoolP(utils.QuantumSafeFlag.Name, utils.QuantumSafeFlag.Shorthand, true, utils.QuantumSafeFlag.Usage)
+		vaultNewCmd.Flags().Bool(utils.EccFlag.Name, false, utils.EccFlag.Usage)
 	}
 	return vaultNewCmd
 }

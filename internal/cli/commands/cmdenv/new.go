@@ -22,7 +22,8 @@ func envNewCommand() *cobra.Command {
 				cmd.Help()
 			},
 		}
-		envNewCmd.PersistentFlags().BoolP(utils.QuantumSafeFlag.Name, utils.QuantumSafeFlag.Shorthand, false, utils.QuantumSafeFlag.Usage)
+		envNewCmd.PersistentFlags().BoolP(utils.QuantumSafeFlag.Name, utils.QuantumSafeFlag.Shorthand, true, utils.QuantumSafeFlag.Usage)
+		envNewCmd.PersistentFlags().Bool(utils.EccFlag.Name, false, utils.EccFlag.Usage)
 		envNewCmd.AddCommand(envNewServiceCommand())
 		envNewCmd.AddCommand(envNewUserCommand())
 	}
@@ -80,7 +81,8 @@ func envNewDirectServiceCommand() *cobra.Command {
 				var env *environments.Environment
 				var secretKey *crypto.SecretKey
 				pq, _ := cmd.Flags().GetBool(utils.QuantumSafeFlag.Name)
-				env, secretKey, err = environments.New(name, environments.SERVICE, pq)
+				ecc, _ := cmd.Flags().GetBool(utils.EccFlag.Name)
+				env, secretKey, err = environments.New(name, environments.SERVICE, pq && !ecc)
 				if err != nil {
 					utils.ExitOnError(err)
 				}
@@ -148,7 +150,8 @@ func envNewUserCommand() *cobra.Command {
 				inputs["password"] = string(password)
 				var env *environments.Environment
 				pq, _ := cmd.Flags().GetBool(utils.QuantumSafeFlag.Name)
-				env, err = envproviders.NewEnv(envproviders.PasswordProviderId, envName, environments.USER, inputs, pq)
+				ecc, _ := cmd.Flags().GetBool(utils.EccFlag.Name)
+				env, err = envproviders.NewEnv(envproviders.PasswordProviderId, envName, environments.USER, inputs, pq && !ecc)
 				if err != nil {
 					utils.ExitOnError(err)
 				}

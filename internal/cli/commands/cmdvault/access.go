@@ -29,7 +29,8 @@ func vaultAccessCommand() *cobra.Command {
 		}
 		vaultAccessCmd.PersistentFlags().BoolP(cmdenv.EnvSelfFlag.Name, cmdenv.EnvSelfFlag.Shorthand, false, cmdenv.EnvSelfFlag.Usage)
 		vaultAccessCmd.PersistentFlags().BoolP(cmdenv.EnvK8sFlag.Name, cmdenv.EnvK8sFlag.Shorthand, false, cmdenv.EnvK8sFlag.Usage)
-		vaultAccessCmd.PersistentFlags().BoolP(utils.QuantumSafeFlag.Name, utils.QuantumSafeFlag.Shorthand, false, utils.QuantumSafeFlag.Usage+" (used with k8s environment)")
+		vaultAccessCmd.PersistentFlags().BoolP(utils.QuantumSafeFlag.Name, utils.QuantumSafeFlag.Shorthand, true, utils.QuantumSafeFlag.Usage+" (used with k8s environment)")
+		vaultAccessCmd.PersistentFlags().Bool(utils.EccFlag.Name, false, utils.EccFlag.Usage)
 		vaultAccessCmd.AddCommand(vaultAccessAddCommand())
 		vaultAccessCmd.AddCommand(vaultAccessRemoveCommand())
 	}
@@ -49,6 +50,8 @@ func vaultAccessAddCommand() *cobra.Command {
 				}
 				vaultFile := cmd.Flag(vaultFileFlag.Name).Value.String()
 				k8sPQ, _ := cmd.Flags().GetBool(utils.QuantumSafeFlag.Name)
+				ecc, _ := cmd.Flags().GetBool(utils.EccFlag.Name)
+				k8sPQ = k8sPQ && !ecc
 				publicKeys, err := cmdenv.GetPublicKeys(cmd, true, k8sPQ)
 				if err != nil {
 					utils.ExitOnError(err)
@@ -84,6 +87,8 @@ func vaultAccessRemoveCommand() *cobra.Command {
 			Run: func(cmd *cobra.Command, args []string) {
 				vaultFile := cmd.Flag(vaultFileFlag.Name).Value.String()
 				k8sPQ, _ := cmd.Flags().GetBool(utils.QuantumSafeFlag.Name)
+				ecc, _ := cmd.Flags().GetBool(utils.EccFlag.Name)
+				k8sPQ = k8sPQ && !ecc
 				publicKeys, err := cmdenv.GetPublicKeys(cmd, false, k8sPQ)
 				if err != nil {
 					utils.ExitOnError(err)
@@ -95,8 +100,7 @@ func vaultAccessRemoveCommand() *cobra.Command {
 						err = vault.Unlock(envSecretKey)
 					}
 					if err == nil {
-						pq, _ := cmd.Flags().GetBool(utils.QuantumSafeFlag.Name)
-						if err = vault.Revoke(publicKeys, pq); err == nil {
+						if err = vault.Revoke(publicKeys, k8sPQ); err == nil {
 							fmt.Println("Revoked vault access:", color.GreenString(vaultFile))
 							utils.SafeExit()
 						}

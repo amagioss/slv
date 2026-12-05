@@ -146,6 +146,18 @@ func GetPublicKeyFromK8s(namespace string, pq bool) (string, error) {
 	return publicKeyStr, nil
 }
 
+// GetPublicKeyFromK8sPreferred returns the public key registered for the
+// namespace, preferring the post-quantum key when preferPQ is true. If the
+// preferred key is absent it falls back to the other type, so clusters that
+// registered only one key keep working as post-quantum becomes the default.
+func GetPublicKeyFromK8sPreferred(namespace string, preferPQ bool) (string, error) {
+	publicKeyStr, err := GetPublicKeyFromK8s(namespace, preferPQ)
+	if err == nil {
+		return publicKeyStr, nil
+	}
+	return GetPublicKeyFromK8s(namespace, !preferPQ)
+}
+
 func GetK8sNamespace() string {
 	if currentNamespace == nil {
 		ns := os.Getenv(envar_NAMESPACE)

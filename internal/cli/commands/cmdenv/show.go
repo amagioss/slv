@@ -113,7 +113,8 @@ func envShowK8sCommand() *cobra.Command {
 					utils.ExitOnError(err)
 				}
 				pq, _ := cmd.Flags().GetBool(utils.QuantumSafeFlag.Name)
-				pk, err := session.GetPublicKeyFromK8s(config.AppNameLowerCase, pq)
+				ecc, _ := cmd.Flags().GetBool(utils.EccFlag.Name)
+				pk, err := session.GetPublicKeyFromK8sPreferred(config.AppNameLowerCase, pq && !ecc)
 				if err != nil {
 					utils.ExitOnError(err)
 				}
@@ -133,7 +134,8 @@ func envShowK8sCommand() *cobra.Command {
 				fmt.Printf("User   : %s\n", user)
 			},
 		}
-		envShowK8sCmd.Flags().BoolP(utils.QuantumSafeFlag.Name, utils.QuantumSafeFlag.Shorthand, false, utils.QuantumSafeFlag.Usage)
+		envShowK8sCmd.Flags().BoolP(utils.QuantumSafeFlag.Name, utils.QuantumSafeFlag.Shorthand, true, utils.QuantumSafeFlag.Usage)
+		envShowK8sCmd.Flags().Bool(utils.EccFlag.Name, false, utils.EccFlag.Usage)
 	}
 	return envShowK8sCmd
 }

@@ -122,7 +122,7 @@ func newEnv(context *gin.Context) {
 		Name           string            `json:"name,omitempty" binding:"required"`
 		Email          string            `json:"email,omitempty"`
 		Tags           []string          `json:"tags,omitempty"`
-		QuantumSafe    bool              `json:"quantumSafe,omitempty"`
+		QuantumSafe    *bool             `json:"quantumSafe,omitempty"`
 		ProviderId     string            `json:"providerId,omitempty"`
 		ProviderInputs map[string]string `json:"inputs,omitempty"`
 	}
@@ -132,8 +132,10 @@ func newEnv(context *gin.Context) {
 	}
 	envType := environments.SERVICE
 	omitBindingInESB := false
+	// Post-quantum is the default; only an explicit false opts out.
+	quantumSafe := request.QuantumSafe == nil || *request.QuantumSafe
 	if request.ProviderId == "" {
-		env, sk, err := environments.New(request.Name, envType, request.QuantumSafe)
+		env, sk, err := environments.New(request.Name, envType, quantumSafe)
 		if err != nil {
 			context.AbortWithStatusJSON(http.StatusInternalServerError, apiResponse{Success: false, Error: err.Error()})
 			return
@@ -156,7 +158,7 @@ func newEnv(context *gin.Context) {
 			envType = environments.USER
 			omitBindingInESB = true
 		}
-		env, err := envproviders.NewEnv(request.ProviderId, request.Name, envType, request.ProviderInputs, request.QuantumSafe)
+		env, err := envproviders.NewEnv(request.ProviderId, request.Name, envType, request.ProviderInputs, quantumSafe)
 		if err != nil {
 			context.AbortWithStatusJSON(http.StatusInternalServerError, apiResponse{Success: false, Error: err.Error()})
 			return

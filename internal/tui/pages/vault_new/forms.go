@@ -45,7 +45,7 @@ func (vnp *VaultNewPage) createVaultOptionsForm() *tview.Form {
 
 	// Vault Options
 	optionsForm.AddCheckbox("Enable Hashing", false, nil).
-		AddCheckbox("Quantum Safe", false, nil)
+		AddCheckbox("Quantum Safe", true, nil)
 
 	optionsForm.SetBorder(true).
 		SetTitle("Options").

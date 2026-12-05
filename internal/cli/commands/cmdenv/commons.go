@@ -62,7 +62,7 @@ func GetPublicKeys(cmd *cobra.Command, root, pq bool) (publicKeys []*crypto.Publ
 		}
 	}
 	if shareWithK8s {
-		pk, err := session.GetPublicKeyFromK8s(config.AppNameLowerCase, pq)
+		pk, err := session.GetPublicKeyFromK8sPreferred(config.AppNameLowerCase, pq)
 		if err != nil {
 			return nil, err
 		}

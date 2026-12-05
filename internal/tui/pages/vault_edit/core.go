@@ -393,14 +393,10 @@ func (vep *VaultEditPage) getK8sEnvironment() (*environments.Environment, error)
 		namespace = config.AppNameLowerCase
 	}
 
-	// Try to get EC public key first (non-post-quantum)
-	publicKeyStr, err := session.GetPublicKeyFromK8s(namespace, false)
+	// Prefer the post-quantum key and fall back to EC for older clusters.
+	publicKeyStr, err := session.GetPublicKeyFromK8sPreferred(namespace, true)
 	if err != nil {
-		// If EC key fails, try post-quantum key
-		publicKeyStr, err = session.GetPublicKeyFromK8s(namespace, true)
-		if err != nil {
-			return nil, fmt.Errorf("no public key found in K8s namespace '%s': %w", namespace, err)
-		}
+		return nil, fmt.Errorf("no public key found in K8s namespace '%s': %w", namespace, err)
 	}
 
 	// Validate the public key

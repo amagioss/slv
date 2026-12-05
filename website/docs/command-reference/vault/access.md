@@ -19,7 +19,8 @@ slv vault --vault <PATH_TO_VAULT> access [flags] [command]
 | --env-k8s | None | NA | NA | Modify vault access for the environment in current kubernetes context |
 | --env-pubkey | String(s) | False | None | Modify vault access for the environment with given Public Keys |
 | --env-search | String(s) | False | None | Share vault with environment based on search string |
-| --quantum-safe | None | NA | NA | Use Quantum Resistant Cryptography (Kyber1024) |
+| --quantum-safe | None | NA | On | Use post-quantum hybrid cryptography (X25519 + ML-KEM-1024) |
+| --ecc | None | NA | NA | Use classic ECC instead of post-quantum |
 | --vault | String | True | NA | Path to the SLV Vault file |
 | --help | None | NA | NA | Help text for `slv vault access` |
 
