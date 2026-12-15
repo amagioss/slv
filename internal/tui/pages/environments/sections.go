@@ -30,7 +30,8 @@ func (ep *EnvironmentsPage) createMainSection() *tview.Flex {
 	ep.browseEnvsSection = tview.NewFlex().
 		SetDirection(tview.FlexRow)
 	ep.browseEnvsSection.SetBorder(true)
-	ep.browseEnvsSection.SetTitle("Browse Environments").SetTitleAlign(tview.AlignLeft)
+	ep.browseEnvsSection.SetBorderColor(colors.Border)
+	ep.browseEnvsSection.SetTitle("Browse Environments").SetTitleAlign(tview.AlignLeft).SetTitleColor(colors.AccentBright)
 
 	// Initially show search view
 	ep.showSearchView()
@@ -56,12 +57,12 @@ func (ep *EnvironmentsPage) createMainSection() *tview.Flex {
 func (ep *EnvironmentsPage) createEnvironmentTable(title string, env *environments.Environment, colors theme.ColorPalette) *tview.Table {
 	table := tview.NewTable()
 	table.SetBorder(true)
-	table.SetTitle(title).SetTitleAlign(tview.AlignLeft)
+	table.SetTitle(title).SetTitleAlign(tview.AlignLeft).SetTitleColor(colors.AccentBright)
 	table.SetBorderColor(colors.Border)
 
 	// Start with table not selectable - will be enabled when focused
 	table.SetSelectable(false, false)
-	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary))
+	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary).Bold(true))
 
 	if env == nil {
 		// Show "No environment configured" message
@@ -163,7 +164,7 @@ func (ep *EnvironmentsPage) createEnvironmentTable(title string, env *environmen
 func (ep *EnvironmentsPage) createSearchBox(colors theme.ColorPalette) *tview.InputField {
 	searchBox := tview.NewInputField()
 	searchBox.SetLabel("Search: ").
-		SetLabelColor(colors.FormLabel).
+		SetLabelColor(colors.AccentBright).
 		SetFieldTextColor(colors.FormFieldText).
 		SetBorder(true).
 		SetBorderColor(colors.Border)
@@ -189,7 +190,7 @@ func (ep *EnvironmentsPage) createSearchBox(colors theme.ColorPalette) *tview.In
 func (ep *EnvironmentsPage) createResultsList(colors theme.ColorPalette) *tview.List {
 	list := tview.NewList()
 	list.SetBorder(true)
-	list.SetTitle("Results").SetTitleAlign(tview.AlignLeft)
+	list.SetTitle("Results").SetTitleAlign(tview.AlignLeft).SetTitleColor(colors.AccentBright)
 	list.SetBorderColor(colors.Border)
 	list.SetSelectedTextColor(colors.ListSelectedText).
 		SetSelectedBackgroundColor(colors.ListSelectedBg).
@@ -205,9 +206,13 @@ func (ep *EnvironmentsPage) createResultsList(colors theme.ColorPalette) *tview.
 
 // showSearchView shows the search box and results list
 func (ep *EnvironmentsPage) showSearchView() {
-	// Hide edit form if it's open
+	// Hide edit form / details / EDS views if open
 	ep.editForm = nil
 	ep.editingField = ""
+	ep.currentDetailsEnv = nil
+	ep.browseEnvsDetails = nil
+	ep.currentEDSEnv = nil
+	ep.browseEnvsEDSTable = nil
 
 	ep.browseEnvsSection.Clear()
 	ep.browseEnvsSection.SetTitle("Browse Environments").SetTitleAlign(tview.AlignLeft)
@@ -242,10 +247,11 @@ func (ep *EnvironmentsPage) createEnvironmentTableForDetails(env *environments.E
 	table := tview.NewTable()
 	table.SetBorder(true)
 	table.SetBorderColor(colors.Border)
+	table.SetTitleColor(colors.AccentBright)
 
 	// Start with table not selectable - will be enabled when focused
 	table.SetSelectable(false, false)
-	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary))
+	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary).Bold(true))
 
 	if env == nil {
 		table.SetCell(0, 0, tview.NewTableCell("No environment data").

@@ -3,6 +3,7 @@ package pages
 import (
 	"github.com/rivo/tview"
 	"slv.sh/slv/internal/tui/interfaces"
+	"slv.sh/slv/internal/tui/motion"
 	"slv.sh/slv/internal/tui/theme"
 )
 
@@ -42,6 +43,7 @@ func CreatePageLayout(tui interfaces.TUIInterface, title string, content tview.P
 
 	// Add the content to the flex
 	flex.AddItem(content, 0, 1, true)
+	motion.FocusBorder(tui.GetApplication(), flex, flex)
 
 	return flex
 }
@@ -56,9 +58,24 @@ func (bp *BasePage) ShowInfo(message string) {
 	bp.tui.ShowInfo(message)
 }
 
-// UpdateStatus updates the status bar
+// UpdateStatus updates the contextual hint line in the status bar.
 func (bp *BasePage) UpdateStatus(text string) {
 	bp.tui.UpdateStatusBar(text)
+}
+
+// Notify shows a transient message on the status line.
+func (bp *BasePage) Notify(text string) {
+	bp.tui.Notify(text)
+}
+
+// StartBusy shows a spinner on the status line.
+func (bp *BasePage) StartBusy(label string) {
+	bp.tui.StartBusy(label)
+}
+
+// StopBusy stops the spinner.
+func (bp *BasePage) StopBusy() {
+	bp.tui.StopBusy()
 }
 
 // ClearStatus clears the status bar

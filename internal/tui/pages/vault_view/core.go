@@ -23,6 +23,13 @@ func (vvp *VaultViewPage) reloadVault() {
 		return
 	}
 
+	// Try to unlock the reloaded vault when session access is available
+	if vault.IsLocked() {
+		if secretKey, err := session.GetSecretKey(); err == nil {
+			_ = vault.Unlock(secretKey)
+		}
+	}
+
 	// Update stored instance
 	vvp.vault = vault
 
@@ -91,8 +98,12 @@ func (vvp *VaultViewPage) removeSecretItem() {
 
 	var itemKey string
 	selected, _ := vvp.itemsTable.GetSelection()
-	if selected >= 0 && selected < vvp.itemsTable.GetRowCount() {
+	if selected >= 1 && selected < vvp.itemsTable.GetRowCount() {
 		itemKey = vvp.itemsTable.GetCell(selected, 0).Text
+	}
+	if itemKey == "" {
+		vvp.ShowError("No secret selected")
+		return
 	}
 
 	// Show confirmation modal with focus restoration
@@ -106,7 +117,10 @@ func (vvp *VaultViewPage) removeSecretItem() {
 				return
 			}
 
-			vvp.vault.DeleteItem(itemKey)
+			if err := vvp.vault.DeleteItem(itemKey); err != nil {
+				vvp.ShowError(fmt.Sprintf("Error deleting item: %v", err))
+				return
+			}
 			vvp.SaveNavigationState()
 			vvp.GetTUI().GetNavigation().ShowVaultDetailsWithVault(vvp.vault, vvp.filePath, true)
 		},

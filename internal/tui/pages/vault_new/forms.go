@@ -4,14 +4,16 @@ import (
 	"fmt"
 
 	"github.com/rivo/tview"
+	"slv.sh/slv/internal/tui/theme"
 	"slv.sh/slv/internal/tui/utils"
 )
 
 func (vnp *VaultNewPage) createVaultConfigForm() *tview.Form {
 	vaultConfigForm := tview.NewForm()
+	theme.StyleForm(vaultConfigForm)
 
 	// Vault Metadata Section
-	vaultConfigForm.AddInputField("Vault Name", "", 40, nil, func(text string) {
+	vaultConfigForm.AddInputField("Vault Name *", "", 40, nil, func(text string) {
 		// Auto-update file name based on vault name
 		if text != "" {
 			fileName := text + ".slv.yaml"
@@ -21,7 +23,7 @@ func (vnp *VaultNewPage) createVaultConfigForm() *tview.Form {
 		}
 		vnp.SetTitle(fmt.Sprintf("New Vault at %s/%s.slv.yaml", vnp.currentDir, text))
 	}).
-		AddInputField("File Name", "", 40, nil, nil).
+		AddInputField("File Name *", "", 40, nil, nil).
 		AddInputField("K8s Namespace (optional)", "", 40, nil, nil)
 
 	// Attach paste handler to all input fields
@@ -42,6 +44,7 @@ func (vnp *VaultNewPage) createVaultConfigForm() *tview.Form {
 func (vnp *VaultNewPage) createVaultOptionsForm() *tview.Form {
 
 	optionsForm := tview.NewForm()
+	theme.StyleForm(optionsForm)
 
 	// Vault Options
 	optionsForm.AddCheckbox("Enable Hashing", false, nil).
@@ -63,6 +66,7 @@ func (vnp *VaultNewPage) createVaultOptionsForm() *tview.Form {
 
 func (vnp *VaultNewPage) createVaultGrantAccessForm() *tview.Form {
 	grantAccessForm := tview.NewForm()
+	theme.StyleForm(grantAccessForm)
 	grantAccessForm.AddInputField("Public Key / Search String", "", 80, nil, func(text string) {
 		// Handle search string based on prefix
 		if text != "" {
@@ -87,6 +91,7 @@ func (vnp *VaultNewPage) createVaultGrantAccessForm() *tview.Form {
 func (vnp *VaultNewPage) createVaultShareWithSelfForm() *tview.Form {
 
 	shareWithSelfForm := tview.NewForm()
+	theme.StyleForm(shareWithSelfForm)
 	shareWithSelfForm.AddCheckbox("Share with Self", false, func(checked bool) {
 		vnp.handleShareWithSelfChange(checked)
 	})
@@ -102,6 +107,7 @@ func (vnp *VaultNewPage) createVaultShareWithSelfForm() *tview.Form {
 
 func (vnp *VaultNewPage) createVaultShareWithK8sForm() *tview.Form {
 	shareWithK8sForm := tview.NewForm()
+	theme.StyleForm(shareWithK8sForm)
 	shareWithK8sForm.AddCheckbox("Share with K8s Context", false, func(checked bool) {
 		vnp.handleShareWithK8sChange(checked)
 	})

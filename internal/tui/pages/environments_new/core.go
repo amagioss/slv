@@ -79,6 +79,7 @@ func (nep *NewEnvironmentPage) createEnvironment() {
 
 	// Store created environment
 	nep.createdEnv = env
+	nep.GetTUI().GetComponents().RefreshInfoBar()
 
 	// Show result
 	nep.showResult()

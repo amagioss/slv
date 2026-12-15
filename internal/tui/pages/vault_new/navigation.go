@@ -5,6 +5,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
+	"slv.sh/slv/internal/tui/motion"
 )
 
 type FormNavigation struct {
@@ -49,20 +50,36 @@ func (fn *FormNavigation) SetupNavigation() {
 	fn.setInputCaptureForSubmitButton()
 
 	fn.vnp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 
 	// Set initial help text
 	fn.updateHelpText()
 }
 
+func (fn *FormNavigation) highlightFocus() {
+	app := fn.vnp.GetTUI().GetApplication()
+	for i, component := range fn.focusGroup {
+		if setter, ok := component.(motion.BorderSetter); ok {
+			if i == fn.currentFocus {
+				motion.SetFocusBorder(app, setter, setter)
+			} else {
+				motion.ClearFocusBorder(setter)
+			}
+		}
+	}
+}
+
 func (fn *FormNavigation) ShiftFocusForward() {
 	fn.currentFocus = (fn.currentFocus + 1) % len(fn.focusGroup)
 	fn.vnp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 	fn.updateHelpText()
 }
 
 func (fn *FormNavigation) ShiftFocusBackward() {
 	fn.currentFocus = (fn.currentFocus - 1 + len(fn.focusGroup)) % len(fn.focusGroup)
 	fn.vnp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 	fn.updateHelpText()
 }
 
@@ -207,8 +224,9 @@ func (fn *FormNavigation) setInputCaptureForGrantedAccessForm() {
 		if event == nil {
 			return event
 		} else {
-			switch event.Key() {
-			case tcell.KeyCtrlD:
+			removeKey := event.Key() == tcell.KeyCtrlD || (event.Key() == tcell.KeyRune && (event.Rune() == 'd' || event.Rune() == 'D'))
+			switch {
+			case removeKey:
 				// Remove selected environment from granted access
 				selected := fn.vnp.grantedAccess.GetCurrentItem()
 				if selected >= 0 && selected < fn.vnp.grantedAccess.GetItemCount() {
@@ -245,7 +263,7 @@ func (fn *FormNavigation) setupHelpTexts() {
 	fn.helpTexts[fn.vnp.shareWithSelfForm] = "Share With Self: Space: Toggle checkbox | Tab: Next section"
 	fn.helpTexts[fn.vnp.shareWithK8sForm] = "Share With K8s: Space: Toggle checkbox | Tab: Next section"
 	fn.helpTexts[fn.vnp.searchResults] = "Search Results: ↑/↓: Navigate | Enter: Add to granted access | Tab: Next section"
-	fn.helpTexts[fn.vnp.grantedAccess] = "Granted Access: ↑/↓: Navigate | Ctrl+D: Remove environment | Tab: Next section"
+	fn.helpTexts[fn.vnp.grantedAccess] = "Granted Access: ↑/↓ Navigate | d: Remove | Tab: Next section"
 	fn.helpTexts[fn.vnp.submitButton] = "Submit: Enter: Create vault | Ctrl+S: Create vault | Tab: Previous section"
 }
 

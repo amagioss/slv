@@ -33,6 +33,7 @@ func (ep *EnvironmentsPage) getSelfEnvironment() *environments.Environment {
 func (ep *EnvironmentsPage) loadAllEnvironments() {
 	// Clear EDS table if it was showing
 	ep.browseEnvsEDSTable = nil
+	ep.currentEDSEnv = nil
 
 	// Show list view
 	ep.browseEnvsSection.Clear()
@@ -45,16 +46,20 @@ func (ep *EnvironmentsPage) loadAllEnvironments() {
 
 	profile, err := profiles.GetActiveProfile()
 	if err != nil {
-		ep.ShowError(fmt.Sprintf("Error getting active profile: %v", err))
-		ep.browseEnvsList.AddItem("❌ Error", "Failed to get active profile", 0, nil)
+		ep.browseEnvsList.AddItem("No active profile", "Create or activate a profile from the Profiles page", 0, nil)
+		if ep.navigation != nil {
+			ep.navigation.updateFocusGroupForSearch()
+		}
 		return
 	}
 
 	// Get all environments
 	envs, err := profile.ListEnvs()
 	if err != nil {
-		ep.ShowError(fmt.Sprintf("Error listing environments: %v", err))
 		ep.browseEnvsList.AddItem("❌ Error", "Failed to list environments", 0, nil)
+		if ep.navigation != nil {
+			ep.navigation.updateFocusGroupForSearch()
+		}
 		return
 	}
 
@@ -75,7 +80,7 @@ func (ep *EnvironmentsPage) loadAllEnvironments() {
 
 	// If no environments found
 	if len(envs) == 0 {
-		ep.browseEnvsList.AddItem("No environments found", "No environments in active profile", 0, nil)
+		ep.browseEnvsList.AddItem("No environments found", "Press a to create one or paste an EDS in the search box", 0, nil)
 	}
 
 	// Update navigation to use list view (only if navigation is initialized)
@@ -87,6 +92,7 @@ func (ep *EnvironmentsPage) loadAllEnvironments() {
 // searchEnvironments searches for environments based on query string
 func (ep *EnvironmentsPage) searchEnvironments(query string) {
 	ep.currentQuery = query // Store the current query for refreshing
+	ep.currentEDSEnv = nil
 
 	// Check if query is an EDS (Environment Definition String)
 	// Only process if it starts with SLV_EDS_ and has at least one character after the prefix
@@ -110,18 +116,19 @@ func (ep *EnvironmentsPage) searchEnvironments(query string) {
 
 	profile, err := profiles.GetActiveProfile()
 	if err != nil {
-		ep.ShowError(fmt.Sprintf("Error getting active profile: %v", err))
-		ep.browseEnvsList.AddItem("❌ Error", "Failed to get active profile", 0, nil)
+		ep.browseEnvsList.AddItem("No active profile", "Create or activate a profile from the Profiles page", 0, nil)
+		if ep.navigation != nil {
+			ep.navigation.updateFocusGroupForSearch()
+		}
 		return
 	}
 
 	var matchingEnvs []*environments.Environment
 
-	if strings.HasPrefix(strings.ToUpper(query), "SLV_EPK") {
+	if strings.HasPrefix(strings.ToUpper(query), "SLV_") && strings.Contains(strings.ToUpper(query), "PK_") {
 		// Search by public key
 		envs, err := profile.ListEnvs()
 		if err != nil {
-			ep.ShowError(fmt.Sprintf("Error listing environments: %v", err))
 			ep.browseEnvsList.AddItem("❌ Error", "Failed to list environments", 0, nil)
 			return
 		}
@@ -138,7 +145,6 @@ func (ep *EnvironmentsPage) searchEnvironments(query string) {
 		// Normal string search
 		envs, err := profile.SearchEnvs([]string{query})
 		if err != nil {
-			ep.ShowError(fmt.Sprintf("Error searching environments: %v", err))
 			ep.browseEnvsList.AddItem("❌ Error", "Failed to search environments", 0, nil)
 			return
 		}
@@ -225,6 +231,7 @@ func (ep *EnvironmentsPage) handleEDSSearch(edsQuery string) {
 	}
 
 	// Valid EDS - show table
+	ep.currentEDSEnv = env
 	colors := theme.GetCurrentPalette()
 	ep.browseEnvsEDSTable = ep.createEnvironmentTableForDetails(env, colors)
 

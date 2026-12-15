@@ -13,7 +13,7 @@ type Theme struct {
 // NewTheme creates a new theme with the default color palette
 func NewTheme() *Theme {
 	return &Theme{
-		palette: GetDefaultPalette(),
+		palette: GetCurrentPalette(),
 	}
 }
 

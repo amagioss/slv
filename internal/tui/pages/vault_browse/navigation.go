@@ -3,6 +3,7 @@ package vault_browse
 import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
+	"slv.sh/slv/internal/tui/motion"
 )
 
 type FormNavigation struct {
@@ -36,15 +37,29 @@ func (fn *FormNavigation) SetupNavigation() {
 
 	// Set initial focus to directory list
 	fn.vbp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 
 	// Set initial help text
 	fn.updateHelpText()
 }
 
+func (fn *FormNavigation) highlightFocus() {
+	app := fn.vbp.GetTUI().GetApplication()
+	for i, component := range fn.focusGroup {
+		if setter, ok := component.(motion.BorderSetter); ok {
+			if i == fn.currentFocus {
+				motion.SetFocusBorder(app, setter, setter)
+			} else {
+				motion.ClearFocusBorder(setter)
+			}
+		}
+	}
+}
+
 // setupHelpTexts sets up help text for each component
 func (fn *FormNavigation) setupHelpTexts() {
-	fn.helpTexts[fn.vbp.directoryList] = "Directories: Enter/→: Open directory | Backspace/←: Go back | Tab: Switch to files | Ctrl+N: New vault"
-	fn.helpTexts[fn.vbp.fileList] = "Vault Files: Enter/→: Open vault | Tab: Switch to directories | Ctrl+E: Edit vault | Ctrl+R: Rename vault | Ctrl+D: Delete vault"
+	fn.helpTexts[fn.vbp.directoryList] = "Directories: ↑/↓ Navigate | Enter/→: Open | Backspace/←: Parent | Tab: Files | a: New vault | r: Refresh | m: Actions"
+	fn.helpTexts[fn.vbp.fileList] = "Vault Files: ↑/↓ Navigate | Enter: Open | e: Edit | d: Delete | a: New | /: Filter | r: Refresh | m: Actions"
 }
 
 // updateHelpText updates the status bar with help text for the currently focused component
@@ -69,6 +84,7 @@ func (fn *FormNavigation) handleDirectoryInputCapture(event *tcell.EventKey) *tc
 		// Switch to file list
 		fn.currentFocus = 1
 		fn.vbp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+		fn.highlightFocus()
 		fn.updateHelpText()
 		return nil
 
@@ -85,6 +101,19 @@ func (fn *FormNavigation) handleDirectoryInputCapture(event *tcell.EventKey) *tc
 		// Go back to parent directory
 		fn.vbp.goBackDirectory()
 		return nil
+	case tcell.KeyRune:
+		switch event.Rune() {
+		case 'a':
+			dir := fn.vbp.getCurrentDisplayedDirectory()
+			fn.vbp.GetTUI().GetNavigation().ShowNewVaultWithDir(dir, false)
+			return nil
+		case 'r':
+			fn.vbp.Refresh()
+			return nil
+		case 'm':
+			fn.vbp.openActionsMenu()
+			return nil
+		}
 	}
 	return event
 }
@@ -96,6 +125,7 @@ func (fn *FormNavigation) handleFileInputCapture(event *tcell.EventKey) *tcell.E
 		// Switch to directory list
 		fn.currentFocus = 0
 		fn.vbp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+		fn.highlightFocus()
 		fn.updateHelpText()
 		return nil
 	case tcell.KeyEnter, tcell.KeyRight:
@@ -114,6 +144,32 @@ func (fn *FormNavigation) handleFileInputCapture(event *tcell.EventKey) *tcell.E
 		// Delete selected vault (only if it's a real vault file)
 		fn.vbp.deleteSelectedVault()
 		return nil
+	case tcell.KeyCtrlN:
+		dir := fn.vbp.getCurrentDisplayedDirectory()
+		fn.vbp.GetTUI().GetNavigation().ShowNewVaultWithDir(dir, false)
+		return nil
+	case tcell.KeyRune:
+		switch event.Rune() {
+		case 'a':
+			dir := fn.vbp.getCurrentDisplayedDirectory()
+			fn.vbp.GetTUI().GetNavigation().ShowNewVaultWithDir(dir, false)
+			return nil
+		case 'e':
+			fn.vbp.editSelectedVault()
+			return nil
+		case 'd':
+			fn.vbp.deleteSelectedVault()
+			return nil
+		case 'r':
+			fn.vbp.Refresh()
+			return nil
+		case 'm':
+			fn.vbp.openActionsMenu()
+			return nil
+		case '/':
+			fn.vbp.filterForm()
+			return nil
+		}
 	}
 	return event
 }

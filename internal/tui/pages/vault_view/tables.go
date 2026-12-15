@@ -3,6 +3,7 @@ package vault_view
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -14,7 +15,7 @@ import (
 func (vvp *VaultViewPage) createVaultDetailsTable() tview.Primitive {
 	colors := theme.GetCurrentPalette()
 	table := tview.NewTable()
-	table.SetBorder(true).SetTitle("Metadata").SetTitleAlign(tview.AlignLeft)
+	table.SetBorder(true).SetTitle("Metadata").SetTitleAlign(tview.AlignLeft).SetTitleColor(colors.AccentBright).SetBorderColor(colors.Border)
 	table.SetFixed(1, 0) // Fix the first row (header) and no columns
 
 	// Set headers (non-selectable) with fixed width for first column
@@ -37,9 +38,18 @@ func (vvp *VaultViewPage) createVaultDetailsTable() tview.Primitive {
 		row++
 	} else {
 		table.SetCell(row, 0, tview.NewTableCell("Namespace").SetTextColor(colors.TableLabel).SetMaxWidth(20))
-		table.SetCell(row, 1, tview.NewTableCell("No Namespace").SetTextColor(colors.TableValue))
+		table.SetCell(row, 1, tview.NewTableCell("-").SetTextColor(colors.TextMuted))
 		row++
 	}
+	statusText := "Unlocked"
+	statusColor := colors.Success
+	if vvp.vault.IsLocked() {
+		statusText = "Locked (press l to unlock)"
+		statusColor = colors.Warning
+	}
+	table.SetCell(row, 0, tview.NewTableCell("Status").SetTextColor(colors.TableLabel).SetMaxWidth(20))
+	table.SetCell(row, 1, tview.NewTableCell(statusText).SetTextColor(statusColor))
+	row++
 
 	table.SetCell(row, 0, tview.NewTableCell("Public Key").SetTextColor(colors.TableLabel).SetMaxWidth(20))
 	table.SetCell(row, 1, tview.NewTableCell(vvp.vault.Spec.Config.PublicKey).SetTextColor(colors.TableValue))
@@ -50,7 +60,7 @@ func (vvp *VaultViewPage) createVaultDetailsTable() tview.Primitive {
 	row++
 	// Make table focusable for scrolling with custom selection colors
 	table.SetSelectable(true, false) // Vault details table is initially selectable
-	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary))
+	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary).Bold(true))
 
 	vvp.vaultDetailsTable = table
 	return table
@@ -59,7 +69,7 @@ func (vvp *VaultViewPage) createVaultDetailsTable() tview.Primitive {
 func (vvp *VaultViewPage) createAccessorsTable() tview.Primitive {
 	colors := theme.GetCurrentPalette()
 	table := tview.NewTable()
-	table.SetBorder(true).SetTitle("Access").SetTitleAlign(tview.AlignLeft)
+	table.SetBorder(true).SetTitle("Access").SetTitleAlign(tview.AlignLeft).SetTitleColor(colors.AccentBright).SetBorderColor(colors.Border)
 	table.SetFixed(1, 0) // Fix the first row (header) and no columns
 
 	// Set headers (non-selectable) with fixed column widths
@@ -70,7 +80,8 @@ func (vvp *VaultViewPage) createAccessorsTable() tview.Primitive {
 
 	accessors, err := vvp.vault.ListAccessors()
 	if err != nil || len(accessors) == 0 {
-		table.SetCell(1, 0, tview.NewTableCell("No accessors found").SetTextColor(colors.TableEmpty).SetAlign(tview.AlignCenter))
+		cell := tview.NewTableCell("No accessors found — press e to edit vault access").SetTextColor(colors.TableEmpty).SetAlign(tview.AlignLeft)
+		table.SetCell(1, 0, cell)
 		table.SetCell(1, 1, tview.NewTableCell("").SetTextColor(colors.TableEmpty))
 		table.SetCell(1, 2, tview.NewTableCell("").SetTextColor(colors.TableEmpty))
 		table.SetCell(1, 3, tview.NewTableCell("").SetTextColor(colors.TableEmpty))
@@ -123,7 +134,20 @@ func (vvp *VaultViewPage) createAccessorsTable() tview.Primitive {
 			accessorEmail = ""
 		}
 
-		table.SetCell(row, 0, tview.NewTableCell(accessorType).SetTextColor(colors.TableType).SetMaxWidth(8))
+		typeColor := colors.TableType
+		switch accessorType {
+		case "Self":
+			typeColor = colors.Success
+		case "Root":
+			typeColor = colors.AccentBright
+		case "User":
+			typeColor = colors.Info
+		case "Service":
+			typeColor = colors.TableType
+		case "Unknown":
+			typeColor = colors.Warning
+		}
+		table.SetCell(row, 0, tview.NewTableCell(accessorType).SetTextColor(typeColor).SetMaxWidth(8))
 		table.SetCell(row, 1, tview.NewTableCell(accessorName).SetTextColor(colors.TableName).SetMaxWidth(30))
 		table.SetCell(row, 2, tview.NewTableCell(accessorEmail).SetTextColor(colors.TableEmail).SetMaxWidth(30))
 		table.SetCell(row, 3, tview.NewTableCell(accessorPubKey).SetTextColor(colors.TableKey))
@@ -132,7 +156,7 @@ func (vvp *VaultViewPage) createAccessorsTable() tview.Primitive {
 
 	// Make table focusable for scrolling with custom selection colors
 	table.SetSelectable(false, false) // Initially not selectable
-	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary))
+	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary).Bold(true))
 
 	vvp.accessorsTable = table
 	return table
@@ -141,7 +165,7 @@ func (vvp *VaultViewPage) createAccessorsTable() tview.Primitive {
 func (vvp *VaultViewPage) createVaultItemsTable() tview.Primitive {
 	colors := theme.GetCurrentPalette()
 	table := tview.NewTable()
-	table.SetBorder(true).SetTitle("Items").SetTitleAlign(tview.AlignLeft)
+	table.SetBorder(true).SetTitle("Items").SetTitleAlign(tview.AlignLeft).SetTitleColor(colors.AccentBright).SetBorderColor(colors.Border)
 	table.SetFixed(1, 0) // Fix the first row (header) and no columns
 
 	// Set headers (non-selectable) with fixed column widths
@@ -150,8 +174,23 @@ func (vvp *VaultViewPage) createVaultItemsTable() tview.Primitive {
 	table.SetCell(0, 2, tview.NewTableCell("Value").SetTextColor(colors.TableHeader).SetAlign(tview.AlignLeft).SetSelectable(false))
 
 	itemNames := vvp.vault.GetItemNames()
+	if vvp.itemFilter != "" {
+		filterLower := strings.ToLower(vvp.itemFilter)
+		filtered := make([]string, 0, len(itemNames))
+		for _, name := range itemNames {
+			if strings.Contains(strings.ToLower(name), filterLower) {
+				filtered = append(filtered, name)
+			}
+		}
+		itemNames = filtered
+		table.SetTitle("Items [filter: " + vvp.itemFilter + "]")
+	}
 	if len(itemNames) == 0 {
-		table.SetCell(1, 0, tview.NewTableCell("No items found").SetTextColor(colors.TableEmpty).SetAlign(tview.AlignCenter))
+		msg := "No items found — press a to add a secret"
+		if vvp.itemFilter != "" {
+			msg = "No matching secrets — press / to change filter"
+		}
+		table.SetCell(1, 0, tview.NewTableCell(msg).SetTextColor(colors.TableEmpty).SetAlign(tview.AlignLeft))
 		table.SetCell(1, 1, tview.NewTableCell("").SetTextColor(colors.TableEmpty))
 		table.SetCell(1, 2, tview.NewTableCell("").SetTextColor(colors.TableEmpty))
 		vvp.itemsTable = table
@@ -181,7 +220,11 @@ func (vvp *VaultViewPage) createVaultItemsTable() tview.Primitive {
 		if showValue {
 			// Vault is unlocked OR item is plaintext - show actual item details
 			if err == nil {
-				table.SetCell(row, 1, tview.NewTableCell(encryptedStatus).SetTextColor(colors.TableType).SetMaxWidth(12))
+				typeColor := colors.AccentBright
+				if encryptedStatus == "Plaintext" {
+					typeColor = colors.TableType
+				}
+				table.SetCell(row, 1, tview.NewTableCell(encryptedStatus).SetTextColor(typeColor).SetMaxWidth(12))
 
 				value, err := item.ValueString()
 				if err != nil {
@@ -194,15 +237,15 @@ func (vvp *VaultViewPage) createVaultItemsTable() tview.Primitive {
 			}
 		} else {
 			// Vault is locked AND item is secret - show masked value
-			table.SetCell(row, 1, tview.NewTableCell(encryptedStatus).SetTextColor(colors.TableType).SetMaxWidth(12))
-			table.SetCell(row, 2, tview.NewTableCell("***").SetTextColor(colors.TableMasked))
+			table.SetCell(row, 1, tview.NewTableCell(encryptedStatus).SetTextColor(colors.AccentBright).SetMaxWidth(12))
+			table.SetCell(row, 2, tview.NewTableCell("••••••••").SetTextColor(colors.TableMasked))
 		}
 		row++
 	}
 
 	// Make table focusable for scrolling with custom selection colors
 	table.SetSelectable(false, false) // Initially not selectable
-	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary))
+	table.SetSelectedStyle(tcell.StyleDefault.Background(colors.Selection).Foreground(colors.TextPrimary).Bold(true))
 
 	vvp.itemsTable = table
 	return table

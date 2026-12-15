@@ -39,6 +39,7 @@ func (ep *EnvironmentsPage) showEditForm(fieldName string, row int) {
 
 	// Create form
 	form := tview.NewForm()
+	theme.StyleForm(form)
 	form.SetBorder(true)
 	form.SetTitle(fmt.Sprintf("Edit %s", fieldName))
 	form.SetTitleAlign(tview.AlignLeft)
@@ -168,7 +169,7 @@ func (ep *EnvironmentsPage) pushChangesToProfile(fieldName string, newValue stri
 		return
 	}
 
-	ep.UpdateStatus(fmt.Sprintf("Successfully pushed %s changes to profile", fieldName))
+	ep.Notify(fmt.Sprintf("Successfully pushed %s changes to profile", fieldName))
 	ep.refreshDetailsView()
 	ep.hideEditForm(false)
 	// ep.navigation.SetFocusAtIndex(ep.navigation.currentFocus)
@@ -185,7 +186,7 @@ func (ep *EnvironmentsPage) applyTemporaryChanges(fieldName string, newValue str
 	// Apply changes to environment
 	ep.applyFieldChange(ep.currentDetailsEnv, fieldName, newValue)
 
-	ep.UpdateStatus(fmt.Sprintf("Applied temporary local change to %s", fieldName))
+	ep.Notify(fmt.Sprintf("Applied temporary local change to %s", fieldName))
 	ep.refreshDetailsView()
 	ep.hideEditForm(false)
 	// Focus is already set correctly by hideEditForm() which uses currentFocus

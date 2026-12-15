@@ -32,6 +32,7 @@ type EnvironmentsPage struct {
 	currentQuery      string                               // Store the current search query for refreshing
 	searchEnvMap      map[string]*environments.Environment // Map environment names to environment structs for details view
 	currentDetailsEnv *environments.Environment            // Currently displayed environment in details view
+	currentEDSEnv     *environments.Environment            // Parsed environment from EDS search
 	editingField      string                               // Currently editing field name (Name, Email, Tags)
 
 	navigation *FormNavigation
@@ -75,4 +76,22 @@ func (ep *EnvironmentsPage) HandleInput(event *tcell.EventKey) *tcell.EventKey {
 // GetTitle implements the Page interface
 func (ep *EnvironmentsPage) GetTitle() string {
 	return ep.BasePage.GetTitle()
+}
+
+// HandleEscape handles Esc inside the environments page (edit form / details view).
+func (ep *EnvironmentsPage) HandleEscape() bool {
+	if ep.editForm != nil {
+		ep.hideEditForm(false)
+		return true
+	}
+	if ep.currentEDSEnv != nil || (ep.browseEnvsDetails != nil && ep.currentDetailsEnv != nil) {
+		ep.showSearchView()
+		if ep.navigation != nil {
+			ep.navigation.updateFocusGroupForSearch()
+			ep.GetTUI().GetApplication().SetFocus(ep.browseEnvsList)
+			ep.navigation.updateHelpText()
+		}
+		return true
+	}
+	return false
 }

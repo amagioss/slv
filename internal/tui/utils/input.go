@@ -1,6 +1,10 @@
 package utils
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 	"slv.sh/slv/internal/tui/clipboard"
@@ -54,4 +58,22 @@ func createPasteHandler(getText func() string, setText func(string), existingCap
 		}
 		return event
 	}
+}
+
+// ExpandPath expands a leading ~ to the user's home directory and trims spaces.
+func ExpandPath(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return path
+	}
+	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			rest := strings.TrimLeft(path[1:], `/\`)
+			if rest == "" {
+				return home
+			}
+			return filepath.Join(home, rest)
+		}
+	}
+	return path
 }

@@ -1,6 +1,9 @@
 package vault_view
 
 import (
+	"fmt"
+	"path/filepath"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 	"slv.sh/slv/internal/core/vaults"
@@ -21,6 +24,7 @@ type VaultViewPage struct {
 	itemsTable        *tview.Table
 	vaultDetailsTable *tview.Table
 	mainFlex          *tview.Flex
+	itemFilter        string
 }
 
 // NewVaultViewPage creates a new VaultViewPage instance
@@ -29,6 +33,11 @@ func NewVaultViewPage(tui interfaces.TUIInterface, vault *vaults.Vault, filePath
 		BasePage: *pages.NewBasePage(tui, "Vault Details"),
 		vault:    vault,
 		filePath: filePath,
+	}
+	if val, ok := tui.GetNavigation().GetPageState("vault_details", "itemFilter"); ok {
+		if filter, ok := val.(string); ok {
+			vvp.itemFilter = filter
+		}
 	}
 	vvp.currentPage = vvp.createMainSection()
 	vvp.navigation = (&FormNavigation{}).NewFormNavigation(vvp)
@@ -45,7 +54,15 @@ func (vvp *VaultViewPage) Create() tview.Primitive { // Create a flex layout to 
 	// Update status bar with help text
 	// vvp.GetTUI().UpdateStatusBar("[yellow]q: close | u: unlock | l: lock | r: reload | Tab: switch tables[white]")
 
-	vvp.SetTitle("Vault Details")
+	lockLabel := "UNLOCKED"
+	if vvp.vault != nil && vvp.vault.IsLocked() {
+		lockLabel = "LOCKED"
+	}
+	name := filepath.Base(vvp.filePath)
+	if name == "." || name == "" {
+		name = "vault"
+	}
+	vvp.SetTitle(fmt.Sprintf("Vaults › %s [%s]", name, lockLabel))
 	return vvp.CreateLayout(flex)
 }
 
@@ -93,6 +110,12 @@ func (vvp *VaultViewPage) HandleInput(event *tcell.EventKey) *tcell.EventKey {
 // GetTitle implements the Page interface
 func (vvp *VaultViewPage) GetTitle() string {
 	return vvp.BasePage.GetTitle()
+}
+
+// HandleEscape clears saved state before navigating back.
+func (vvp *VaultViewPage) HandleEscape() bool {
+	vvp.ClearNavigationState()
+	return false
 }
 
 // SetVault sets the vault

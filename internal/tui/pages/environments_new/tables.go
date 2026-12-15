@@ -94,7 +94,7 @@ func (nep *NewEnvironmentPage) createResultTable() *tview.Table {
 						if value != "" {
 							clipboard.Write(clipboard.FmtText, []byte(value))
 							fieldName := table.GetCell(selectedRow, 0).Text
-							nep.UpdateStatus(fmt.Sprintf("Copied %s to clipboard", fieldName))
+							nep.Notify(fmt.Sprintf("Copied %s to clipboard", fieldName))
 						}
 					}
 				}

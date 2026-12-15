@@ -14,6 +14,7 @@ import (
 	"slv.sh/slv/internal/core/profiles"
 	"slv.sh/slv/internal/core/session"
 	"slv.sh/slv/internal/core/vaults"
+	"slv.sh/slv/internal/tui/recent"
 )
 
 func (vep *VaultEditPage) searchEnvironments(query string) {
@@ -22,8 +23,7 @@ func (vep *VaultEditPage) searchEnvironments(query string) {
 	vep.searchEnvMap = make(map[string]*environments.Environment) // Clear previous search results
 	profile, err := profiles.GetActiveProfile()
 	if err != nil {
-		vep.showError(fmt.Sprintf("Error getting active profile: %v", err))
-		vep.searchResults.AddItem("", "", 0, nil)
+		vep.searchResults.AddItem("No active profile", "Enter a public key directly to grant access", 0, nil)
 		return
 	}
 
@@ -39,7 +39,7 @@ func (vep *VaultEditPage) searchEnvironments(query string) {
 
 	var matchingEnvs []*environments.Environment
 
-	if strings.HasPrefix(strings.ToUpper(query), "SLV_EPK") {
+	if strings.HasPrefix(strings.ToUpper(query), "SLV_") && strings.Contains(strings.ToUpper(query), "PK_") {
 		envs, err := profile.ListEnvs()
 		if err != nil {
 			vep.showError(fmt.Sprintf("Error listing environments: %v", err))
@@ -202,7 +202,10 @@ func (vep *VaultEditPage) editVaultFromForm() {
 		vep.filePath = newFilePath
 	}
 
-	vep.vault.Update(vaultName, namespace, "", nil)
+	if err := vep.vault.Update(vaultName, namespace, "", nil); err != nil {
+		vep.ShowError(fmt.Sprintf("Error updating vault: %v", err))
+		return
+	}
 
 	if !vep.IsVaultUnlocked() {
 		// Show success message
@@ -235,10 +238,12 @@ func (vep *VaultEditPage) editVaultFromForm() {
 		vep.showError(fmt.Sprintf("error editing vault: %v", err))
 		return
 	}
-	vep.ShowInfo(fmt.Sprintf("%v,%v", publicKeys, existingKeys))
-	for _, key := range publicKeys {
-		if !containsPublicKey(existingKeys, key) {
-			vep.vault.Share(&key)
+	for i := range publicKeys {
+		if !containsPublicKey(existingKeys, publicKeys[i]) {
+			if _, err := vep.vault.Share(&publicKeys[i]); err != nil {
+				vep.ShowError(fmt.Sprintf("error sharing vault: %v", err))
+				return
+			}
 		}
 	}
 
@@ -249,9 +254,11 @@ func (vep *VaultEditPage) editVaultFromForm() {
 			keysToRevoke = append(keysToRevoke, &key)
 		}
 	}
-	if err := vep.vault.Revoke(keysToRevoke, false); err != nil {
-		vep.showError(fmt.Sprintf("error editing vault: %v", err))
-		return
+	if len(keysToRevoke) > 0 {
+		if err := vep.vault.Revoke(keysToRevoke, true); err != nil {
+			vep.ShowError(fmt.Sprintf("error revoking vault access: %v", err))
+			return
+		}
 	}
 
 	// Show success message
@@ -263,10 +270,10 @@ func (vep *VaultEditPage) editVaultFromForm() {
 
 // navigateToVaultDetails navigates to the vault details page and removes new vault page from stack
 func (vep *VaultEditPage) navigateToVaultDetails(vault *vaults.Vault, vaultFilePath string) {
-	// Show vault details page with the created vault and filepath
+	recent.Add(vaultFilePath)
+	// Show vault details page with the updated vault and filepath
 	vep.GetTUI().GetNavigation().ShowVaultDetailsWithVault(vault, vaultFilePath, true)
-
-	vep.showSuccess(fmt.Sprintf("Vault '%s' created successfully at %s", vault.Name, vaultFilePath))
+	vep.showSuccess(fmt.Sprintf("Vault '%s' updated successfully at %s", vault.Name, vaultFilePath))
 }
 
 // validateVaultInputs validates the vault creation inputs
@@ -307,6 +314,11 @@ func (vep *VaultEditPage) handleShareWithSelfChange(checked bool) {
 	if checked {
 		// Add self environment to granted access
 		selfEnv := environments.GetSelf()
+		if selfEnv == nil {
+			vep.uncheckShareWithSelf()
+			vep.ShowError("No self environment registered")
+			return
+		}
 		if selfEnv != nil {
 			// Check if self environment is already granted
 			alreadyGranted := false
@@ -456,7 +468,7 @@ func (vep *VaultEditPage) handleSearchBarEnter() {
 		text := inputField.GetText()
 
 		// Check if the text starts with "SLV_EPK"
-		if strings.HasPrefix(text, "SLV_EPK") {
+		if strings.HasPrefix(strings.ToUpper(text), "SLV_") && strings.Contains(strings.ToUpper(text), "PK_") {
 			// Extract the public key (remove "SLV_EPK" prefix)
 			publicKeyStr := strings.TrimSpace(text)
 

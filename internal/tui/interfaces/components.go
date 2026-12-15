@@ -44,6 +44,9 @@ type ComponentManagerInterface interface {
 	UpdateStatus(page string)
 	UpdateStatusBar(text string)
 	ClearStatusBar()
+	Notify(message string)
+	StartBusy(label string)
+	StopBusy()
 	RefreshInfoBar()
 }
 

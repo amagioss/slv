@@ -2,11 +2,13 @@ package vault_edit
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 	"slv.sh/slv/internal/core/environments"
 	"slv.sh/slv/internal/core/profiles"
+	"slv.sh/slv/internal/core/session"
 	"slv.sh/slv/internal/core/vaults"
 	"slv.sh/slv/internal/tui/interfaces"
 	"slv.sh/slv/internal/tui/pages"
@@ -47,59 +49,52 @@ type VaultEditPage struct {
 
 // NewVaultEditPage creates a new VaultEditPage instance
 func NewVaultEditPage(tui interfaces.TUIInterface, vault *vaults.Vault, filePath string) *VaultEditPage {
-
 	vep := &VaultEditPage{
 		BasePage:        *pages.NewBasePage(tui, "Edit Vault"),
 		vault:           vault,
 		filePath:        filePath,
-		currentDir:      "", // Will be set from filePath
 		publicKeys:      []string{},
 		grantedEnvs:     []*environments.Environment{},
 		searchEnvMap:    make(map[string]*environments.Environment),
-		isVaultUnlocked: false, // Will be determined by checking access
+		isVaultUnlocked: false,
+	}
+	if filePath != "" {
+		vep.currentDir = filepath.Dir(filePath)
 	}
 
+	if vault == nil {
+		vep.showError("Vault not loaded")
+		return vep
+	}
 	accessors, err := vault.ListAccessors()
 	if err != nil {
 		vep.showError(fmt.Sprintf("Error listing accessors: %v", err))
-		return nil
-	}
-	profile, err := profiles.GetActiveProfile()
-	if err != nil {
-		vep.showError(fmt.Sprintf("Error getting active profile: %v", err))
-		return nil
-	}
-	for _, accessor := range accessors {
-		accessorPubKey, err := accessor.String()
-		if err != nil {
-			continue
-		}
-		accessorEnv, err := profile.GetEnv(accessorPubKey)
-		if err != nil {
-			continue
-		}
-		if accessorEnv == nil {
-			vep.grantedEnvs = append(vep.grantedEnvs,
-				&environments.Environment{PublicKey: accessorPubKey,
-					Name:    "Unknown",
-					Email:   "Unknown",
-					EnvType: environments.SERVICE,
-					Tags:    []string{},
+	} else {
+		profile, _ := profiles.GetActiveProfile()
+		for _, accessor := range accessors {
+			accessorPubKey, err := accessor.String()
+			if err != nil {
+				continue
+			}
+			var accessorEnv *environments.Environment
+			if profile != nil {
+				accessorEnv, _ = profile.GetEnv(accessorPubKey)
+			}
+			if accessorEnv == nil {
+				vep.grantedEnvs = append(vep.grantedEnvs, &environments.Environment{
+					PublicKey: accessorPubKey,
+					Name:      "Unknown",
+					Email:     "Unknown",
+					EnvType:   environments.SERVICE,
+					Tags:      []string{},
 				})
-		} else {
-			vep.grantedEnvs = append(vep.grantedEnvs, accessorEnv)
+			} else {
+				vep.grantedEnvs = append(vep.grantedEnvs, accessorEnv)
+			}
 		}
 	}
 
-	// Extract directory from filePath
-	if filePath != "" {
-		// Get directory from file path
-		vep.currentDir = filePath[:len(filePath)-len(vault.Name+".slv.yaml")]
-	}
-
-	// Check if current session has access to the vault
 	vep.checkVaultAccess()
-
 	vep.currentPage = vep.createMainSection()
 	vep.updateGrantedAccessList()
 	vep.navigation = (&FormNavigation{}).NewFormNavigation(vep)
@@ -109,34 +104,34 @@ func NewVaultEditPage(tui interfaces.TUIInterface, vault *vaults.Vault, filePath
 
 // checkVaultAccess determines if the current session has access to the vault
 func (vep *VaultEditPage) checkVaultAccess() {
-	// Get the current session environment
+	if vep.vault == nil {
+		vep.isVaultUnlocked = false
+		return
+	}
+	if secretKey, err := session.GetSecretKey(); err == nil && vep.vault.IsAccessibleBy(secretKey) {
+		vep.isVaultUnlocked = true
+		return
+	}
 	currentEnv := environments.GetSelf()
 	if currentEnv == nil {
 		vep.isVaultUnlocked = false
 		return
 	}
-
-	// Check if the current environment's public key is in the vault's accessors
-	currentPubKey := currentEnv.PublicKey
-
-	// Check if current environment has access to the vault
 	accessors, err := vep.vault.ListAccessors()
 	if err != nil {
 		vep.isVaultUnlocked = false
 		return
 	}
-
 	for _, accessor := range accessors {
 		accessorPubKey, err := accessor.String()
 		if err != nil {
 			continue
 		}
-		if accessorPubKey == currentPubKey {
+		if accessorPubKey == currentEnv.PublicKey {
 			vep.isVaultUnlocked = true
 			return
 		}
 	}
-
 	vep.isVaultUnlocked = false
 }
 

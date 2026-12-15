@@ -58,7 +58,7 @@ func (lm *LayoutManager) BuildLayout() tview.Primitive {
 		SetDirection(tview.FlexRow).
 		AddItem(lm.infoBar, 8, 1, false).  // Info bar
 		AddItem(lm.content, 0, 1, true).   // Content (pages)
-		AddItem(lm.statusBar, 3, 1, false) // Status bar
+		AddItem(lm.statusBar, 4, 1, false) // Status bar
 
 	lm.root = flex
 	return lm.root

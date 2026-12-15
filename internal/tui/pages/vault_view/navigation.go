@@ -6,6 +6,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 	"slv.sh/slv/internal/tui/clipboard"
+	"slv.sh/slv/internal/tui/motion"
 )
 
 type FormNavigation struct {
@@ -44,12 +45,42 @@ func (fn *FormNavigation) SetupNavigation() {
 	fn.vvp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
 	fn.resetSelectable()
 	fn.focusGroup[fn.currentFocus].(*tview.Table).SetSelectable(true, false)
+	fn.highlightFocus()
 	fn.vvp.mainFlex.SetInputCapture(fn.handleInputCapture)
-	fn.vvp.itemsTable.SetInputCapture(fn.handleSecretItemsInputCapture)
-	fn.vvp.accessorsTable.SetInputCapture(fn.handleAccessorsInputCapture)
+
+	chain := func(specific func(*tcell.EventKey) *tcell.EventKey) func(*tcell.EventKey) *tcell.EventKey {
+		return func(event *tcell.EventKey) *tcell.EventKey {
+			if event == nil {
+				return event
+			}
+			if specific != nil {
+				event = specific(event)
+				if event == nil {
+					return nil
+				}
+			}
+			return fn.handleInputCapture(event)
+		}
+	}
+	fn.vvp.vaultDetailsTable.SetInputCapture(chain(nil))
+	fn.vvp.accessorsTable.SetInputCapture(chain(fn.handleAccessorsInputCapture))
+	fn.vvp.itemsTable.SetInputCapture(chain(fn.handleSecretItemsInputCapture))
 
 	// Set initial help text
 	fn.updateHelpText()
+}
+
+func (fn *FormNavigation) highlightFocus() {
+	app := fn.vvp.GetTUI().GetApplication()
+	for i, component := range fn.focusGroup {
+		if setter, ok := component.(motion.BorderSetter); ok {
+			if i == fn.currentFocus {
+				motion.SetFocusBorder(app, setter, setter)
+			} else {
+				motion.ClearFocusBorder(setter)
+			}
+		}
+	}
 }
 
 func (fn *FormNavigation) ShiftFocusForward() {
@@ -57,6 +88,7 @@ func (fn *FormNavigation) ShiftFocusForward() {
 	fn.resetSelectable()
 	fn.focusGroup[fn.currentFocus].(*tview.Table).SetSelectable(true, false)
 	fn.vvp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 	fn.updateHelpText()
 }
 
@@ -65,6 +97,7 @@ func (fn *FormNavigation) ShiftFocusBackward() {
 	fn.resetSelectable()
 	fn.focusGroup[fn.currentFocus].(*tview.Table).SetSelectable(true, false)
 	fn.vvp.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 	fn.updateHelpText()
 }
 
@@ -94,9 +127,9 @@ func (fn *FormNavigation) handleInputCapture(event *tcell.EventKey) *tcell.Event
 			case 'q', 'Q':
 				// Clear state when going back to vault browse
 				fn.vvp.ClearNavigationState()
-				fn.vvp.GetTUI().GetNavigation().ShowVaults(false)
+				fn.vvp.GetTUI().GetNavigation().GoBack()
 				return nil
-			case 'x', 'X':
+			case 'l', 'L', 'x', 'X':
 				// Toggle vault lock state
 				if fn.vvp.filePath != "" {
 					if fn.vvp.vault.IsLocked() {
@@ -113,8 +146,20 @@ func (fn *FormNavigation) handleInputCapture(event *tcell.EventKey) *tcell.Event
 				// Reload vault
 				if fn.vvp.filePath != "" {
 					fn.vvp.reloadVault()
-					fn.vvp.GetTUI().GetNavigation().ShowVaultDetailsWithVault(fn.vvp.vault, fn.vvp.filePath, true)
 				}
+				return nil
+			case 'e', 'E':
+				if fn.currentFocus == 0 || fn.currentFocus == 1 {
+					fn.vvp.SaveNavigationState()
+					fn.vvp.GetTUI().GetNavigation().ShowVaultEditWithVault(fn.vvp.vault, fn.vvp.filePath, false)
+					return nil
+				}
+				return event
+			case 'm', 'M':
+				fn.vvp.showActionsMenu()
+				return nil
+			case '/':
+				fn.vvp.showFilterItemsForm()
 				return nil
 			}
 		case tcell.KeyEsc:
@@ -181,6 +226,15 @@ func (fn *FormNavigation) handleSecretItemsInputCapture(event *tcell.EventKey) *
 			return event
 		case tcell.KeyRune:
 			switch event.Rune() {
+			case 'a', 'A':
+				fn.showAddItemModal()
+				return nil
+			case 'e', 'E':
+				fn.vvp.showEditSecretItemModal()
+				return nil
+			case 'd', 'D':
+				fn.vvp.removeSecretItem()
+				return nil
 			case 'c', 'C':
 				// Copy value to clipboard
 				row, _ := fn.vvp.itemsTable.GetSelection()
@@ -261,9 +315,9 @@ func (fn *FormNavigation) setupHelpTexts() {
 		lockAction = "Unlock"
 	}
 
-	fn.helpTexts[fn.vvp.vaultDetailsTable] = fmt.Sprintf("Vault Details: ↑/↓: Navigate rows | Tab: Next table | x: %s | r: Reload | Ctrl+E: Edit vault", lockAction)
-	fn.helpTexts[fn.vvp.accessorsTable] = fmt.Sprintf("Accessors: ↑/↓: Navigate rows | Tab: Next table | Enter: View Details | x: %s | r: Reload | Ctrl+E: Edit vault", lockAction)
-	fn.helpTexts[fn.vvp.itemsTable] = fmt.Sprintf("Items: ↑/↓: Navigate rows | Tab: Next table | Enter: View Details | c: Copy value | x: %s | r: Reload | Ctrl+D: Delete | Ctrl+N: Add | Ctrl+E: Edit", lockAction)
+	fn.helpTexts[fn.vvp.vaultDetailsTable] = fmt.Sprintf("Vault: ↑/↓ Navigate | Tab: Next | l: %s | r: Reload | e: Edit vault | m: Actions", lockAction)
+	fn.helpTexts[fn.vvp.accessorsTable] = fmt.Sprintf("Accessors: ↑/↓ Navigate | Enter: Details | Tab: Next | l: %s | r: Reload | e: Edit vault | m: Actions", lockAction)
+	fn.helpTexts[fn.vvp.itemsTable] = fmt.Sprintf("Items: ↑/↓ Navigate | Enter: View | c: Copy | a: Add | e: Edit | d: Delete | /: Filter | l: %s | r: Reload | m: Actions", lockAction)
 }
 
 // updateHelpText updates the status bar with help text for the currently focused component

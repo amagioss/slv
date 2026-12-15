@@ -5,6 +5,14 @@ import (
 	"slv.sh/slv/internal/tui/theme"
 )
 
+// ActionMenuItem describes an entry in an action menu modal.
+type ActionMenuItem struct {
+	Label       string
+	Description string
+	Action      func()
+	Danger      bool
+}
+
 // TUIInterface defines the interface that pages can use to interact with the TUI
 type TUIInterface interface {
 	// Navigation methods
@@ -14,6 +22,9 @@ type TUIInterface interface {
 	GetInfoBar() tview.Primitive
 	UpdateStatusBar(text string)
 	ClearStatusBar()
+	Notify(message string)
+	StartBusy(label string)
+	StopBusy()
 
 	// Page layout method
 	CreatePageLayout(title string, content tview.Primitive) tview.Primitive
@@ -25,6 +36,10 @@ type TUIInterface interface {
 	ShowConfirmationWithFocus(message string, confirmButtonText string, cancelButtonText string, onConfirm func(), onCancel func(), restoreFocus func())
 	ShowModalForm(title string, form *tview.Form, confirmButtonText string, cancelButtonText string, onConfirm func(), onCancel func(), restoreFocus func())
 	ShowModal(title string, content tview.Primitive, restoreFocus func())
+	ShowTextModal(title string, text string, restoreFocus func())
+	ShowActionMenu(title string, items []ActionMenuItem, restoreFocus func())
+	CloseModal() bool
+	HasOpenModal() bool
 
 	// Application control
 	Quit()

@@ -2,6 +2,7 @@ package vault_view
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -13,19 +14,24 @@ func (vvp *VaultViewPage) showEditSecretItemModal() {
 	var itemKey, itemValue, itemType string
 	var isEncrypted bool
 	selected, _ := vvp.itemsTable.GetSelection()
-	if selected >= 0 && selected < vvp.itemsTable.GetRowCount() {
-		itemKey = vvp.itemsTable.GetCell(selected, 0).Text
-		itemType = vvp.itemsTable.GetCell(selected, 1).Text
-		if !vvp.vault.IsLocked() {
-			itemValue = vvp.itemsTable.GetCell(selected, 2).Text
-		} else {
-			itemValue = ""
+	if selected < 1 || selected >= vvp.itemsTable.GetRowCount() {
+		return
+	}
+	itemKey = vvp.itemsTable.GetCell(selected, 0).Text
+	itemType = vvp.itemsTable.GetCell(selected, 1).Text
+	if itemType == "Secret" {
+		isEncrypted = true
+		if vvp.vault.IsLocked() {
+			vvp.ShowError("Cannot edit a secret while the vault is locked. Press l to unlock it first.")
+			return
 		}
-		if itemType == "Secret" {
-			isEncrypted = true
-		} else {
-			isEncrypted = false
-		}
+		itemValue = vvp.itemsTable.GetCell(selected, 2).Text
+	} else {
+		isEncrypted = false
+		itemValue = vvp.itemsTable.GetCell(selected, 2).Text
+	}
+	if itemKey == "" || itemKey == "No items found" {
+		return
 	}
 
 	form := vvp.createEditItemForm(itemKey, itemValue, isEncrypted)
@@ -71,8 +77,7 @@ func (fn *FormNavigation) showAddItemModal() {
 
 	// Show the modal form
 	fn.vvp.GetTUI().ShowModalForm("Add New Item", form, "Add", "Cancel", func() {
-		// Confirm callback - TODO: implement item addition logic
-		// Get form values
+		// Confirm callback - get form values
 		nameField := form.GetFormItem(0).(*tview.InputField)
 		valueTextArea := form.GetFormItem(1).(*tview.TextArea)
 		encryptedCheckbox := form.GetFormItem(2).(*tview.Checkbox)
@@ -86,15 +91,25 @@ func (fn *FormNavigation) showAddItemModal() {
 			return
 		}
 
-		if err := fn.vvp.vault.Put(name, []byte(value), encrypted); err != nil {
-			fn.vvp.ShowError(err.Error())
+		applyAdd := func() {
+			if err := fn.vvp.vault.Put(name, []byte(value), encrypted); err != nil {
+				fn.vvp.ShowError(err.Error())
+				return
+			}
+			fn.vvp.Notify(fmt.Sprintf("Added item '%s' to vault", name))
+			fn.vvp.SaveNavigationState()
+			fn.vvp.GetTUI().GetNavigation().ShowVaultDetailsWithVault(fn.vvp.vault, fn.vvp.filePath, true)
+		}
+		if fn.vvp.vault.ItemExists(name) {
+			fn.vvp.GetTUI().ShowConfirmationWithFocus(
+				fmt.Sprintf("Secret '%s' already exists. Overwrite it?", name),
+				"Overwrite", "Cancel",
+				applyAdd, nil,
+				func() { fn.vvp.GetTUI().GetApplication().SetFocus(fn.vvp.itemsTable) },
+			)
 			return
 		}
-
-		// TODO: Add item to vault using name, value, and plainText
-		fn.vvp.GetTUI().ShowInfo(fmt.Sprintf("Item added: Name='%s', Value='%s', PlainText=%v", name, value, encrypted))
-		fn.vvp.SaveNavigationState()
-		fn.vvp.GetTUI().GetNavigation().ShowVaultDetailsWithVault(fn.vvp.vault, fn.vvp.filePath, true)
+		applyAdd()
 	}, func() {
 		// Cancel callback - do nothing
 		fn.vvp.GetTUI().GetApplication().SetFocus(fn.vvp.itemsTable)
@@ -128,6 +143,21 @@ func (vvp *VaultViewPage) showItemDetailsModal(name, itemType, value string) {
 		SetDynamicColors(true).
 		SetTextColor(colors.TextPrimary), 1, 1, false)
 
+	if item, err := vvp.vault.Get(name); err == nil && item != nil {
+		if t := item.EncryptedAt(); t != nil {
+			content.AddItem(tview.NewTextView().
+				SetText(fmt.Sprintf("[::b]Encrypted At[::-]: %s", t.Local().Format(time.RFC3339))).
+				SetDynamicColors(true).
+				SetTextColor(colors.TextPrimary), 1, 1, false)
+		}
+		if h := item.Hash(); h != "" {
+			content.AddItem(tview.NewTextView().
+				SetText(fmt.Sprintf("[::b]Hash[::-]: %s", h)).
+				SetDynamicColors(true).
+				SetTextColor(colors.TextPrimary), 1, 1, false)
+		}
+	}
+
 	// Value label
 	content.AddItem(tview.NewTextView().
 		SetText("[::b]Value[::-]:").
@@ -141,6 +171,7 @@ func (vvp *VaultViewPage) showItemDetailsModal(name, itemType, value string) {
 	valueArea.SetBackgroundColor(colors.BackgroundDark)
 	valueArea.SetBorder(true)
 	valueArea.SetBorderColor(colors.Border)
+	valueArea.SetTitleColor(colors.AccentBright)
 	valueArea.SetDynamicColors(false) // Disable dynamic colors to ensure plain text display
 	valueArea.SetWordWrap(true)       // Enable word wrap for long text
 
@@ -150,13 +181,12 @@ func (vvp *VaultViewPage) showItemDetailsModal(name, itemType, value string) {
 	// Close button
 	btn := tview.NewButton("Close").
 		SetSelectedFunc(func() {
-			vvp.GetTUI().GetComponents().GetMainContentPages().RemovePage("modal")
-			vvp.GetTUI().GetApplication().SetFocus(vvp.itemsTable)
+			vvp.GetTUI().CloseModal()
 		})
-	btn.SetBackgroundColor(colors.Primary)
+	btn.SetBackgroundColor(colors.Accent)
 	btn.SetLabelColor(colors.TextPrimary)
-	btn.SetBackgroundColorActivated(colors.Accent)
-	btn.SetLabelColorActivated(colors.Background)
+	btn.SetBackgroundColorActivated(colors.AccentBright)
+	btn.SetLabelColorActivated(colors.TextPrimary)
 
 	content.AddItem(btn, 1, 0, false)
 
@@ -167,7 +197,8 @@ func (vvp *VaultViewPage) showItemDetailsModal(name, itemType, value string) {
 	innerContent.SetBorder(true).
 		SetTitle(" Item Details ").
 		SetTitleAlign(tview.AlignCenter).
-		SetBorderColor(colors.Border).
+		SetTitleColor(colors.AccentBright).
+		SetBorderColor(colors.Accent).
 		SetBackgroundColor(colors.Background)
 
 	// Wrap in a fixed-width container to make modal bigger (80 columns wide)
@@ -243,6 +274,7 @@ func (vvp *VaultViewPage) showAccessorDetailsModal(accessorType, name, email, pu
 	publicKeyArea.SetBackgroundColor(colors.BackgroundDark)
 	publicKeyArea.SetBorder(true)
 	publicKeyArea.SetBorderColor(colors.Border)
+	publicKeyArea.SetTitleColor(colors.AccentBright)
 	publicKeyArea.SetDynamicColors(false) // Disable dynamic colors to ensure plain text display
 	publicKeyArea.SetWordWrap(true)       // Enable word wrap for long text
 
@@ -252,13 +284,12 @@ func (vvp *VaultViewPage) showAccessorDetailsModal(accessorType, name, email, pu
 	// Close button
 	btn := tview.NewButton("Close").
 		SetSelectedFunc(func() {
-			vvp.GetTUI().GetComponents().GetMainContentPages().RemovePage("modal")
-			vvp.GetTUI().GetApplication().SetFocus(vvp.accessorsTable)
+			vvp.GetTUI().CloseModal()
 		})
-	btn.SetBackgroundColor(colors.Primary)
+	btn.SetBackgroundColor(colors.Accent)
 	btn.SetLabelColor(colors.TextPrimary)
-	btn.SetBackgroundColorActivated(colors.Accent)
-	btn.SetLabelColorActivated(colors.Background)
+	btn.SetBackgroundColorActivated(colors.AccentBright)
+	btn.SetLabelColorActivated(colors.TextPrimary)
 
 	content.AddItem(btn, 1, 0, false)
 
@@ -269,7 +300,8 @@ func (vvp *VaultViewPage) showAccessorDetailsModal(accessorType, name, email, pu
 	innerContent.SetBorder(true).
 		SetTitle(" Accessor Details ").
 		SetTitleAlign(tview.AlignCenter).
-		SetBorderColor(colors.Border).
+		SetTitleColor(colors.AccentBright).
+		SetBorderColor(colors.Accent).
 		SetBackgroundColor(colors.Background)
 
 	// Wrap in a fixed-width container to make modal bigger (80 columns wide - same as item details)

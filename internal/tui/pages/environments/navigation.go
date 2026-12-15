@@ -6,9 +6,49 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
-	"slv.sh/slv/internal/tui/clipboard"
 	"slv.sh/slv/internal/core/environments"
+	"slv.sh/slv/internal/tui/clipboard"
+	"slv.sh/slv/internal/tui/motion"
 )
+
+type capturable interface {
+	GetInputCapture() func(*tcell.EventKey) *tcell.EventKey
+	SetInputCapture(func(*tcell.EventKey) *tcell.EventKey) *tview.Box
+}
+
+func (fn *FormNavigation) wrapInput(specific func(*tcell.EventKey) *tcell.EventKey) func(*tcell.EventKey) *tcell.EventKey {
+	return func(event *tcell.EventKey) *tcell.EventKey {
+		if event == nil {
+			return nil
+		}
+		switch event.Key() {
+		case tcell.KeyCtrlN:
+			fn.ep.GetTUI().GetNavigation().ShowNewEnvironment(false)
+			return nil
+		case tcell.KeyTab:
+			fn.ShiftFocusForward()
+			return nil
+		case tcell.KeyBacktab:
+			fn.ShiftFocusBackward()
+			return nil
+		}
+		if event.Key() == tcell.KeyRune && event.Rune() == '/' {
+			fn.ep.focusSearch()
+			return nil
+		}
+		if specific != nil {
+			return specific(event)
+		}
+		return event
+	}
+}
+
+func (fn *FormNavigation) wrapExisting(p tview.Primitive) {
+	if c, ok := p.(capturable); ok {
+		existing := c.GetInputCapture()
+		c.SetInputCapture(fn.wrapInput(existing))
+	}
+}
 
 type FormNavigation struct {
 	ep           *EnvironmentsPage
@@ -36,8 +76,9 @@ func (fn *FormNavigation) NewFormNavigation(ep *EnvironmentsPage) *FormNavigatio
 	focusGroup = append(focusGroup, ep.browseEnvsList)
 
 	initialFocus := 0
-	if len(focusGroup) == 0 {
-		initialFocus = 0
+	if len(focusGroup) > 0 {
+		// Start on the results list; press / to focus search.
+		initialFocus = len(focusGroup) - 1
 	}
 
 	return &FormNavigation{
@@ -80,9 +121,16 @@ func (fn *FormNavigation) SetupNavigation() {
 	if selfEnv := fn.ep.getSelfEnvironment(); selfEnv != nil {
 		fn.setupEnvironmentTableInputCapture(fn.ep.selfEnvTable, selfEnv)
 	}
+	if fn.ep.sessionEnvTable != nil {
+		fn.wrapExisting(fn.ep.sessionEnvTable)
+	}
+	if fn.ep.selfEnvTable != nil {
+		fn.wrapExisting(fn.ep.selfEnvTable)
+	}
 
 	// Set up input capture for browse environments list (Enter to show details)
 	fn.setupBrowseEnvsListInputCapture()
+	fn.wrapExisting(fn.ep.browseEnvsSearch)
 
 	// Reset all tables to not selectable, then make focused one selectable
 	fn.resetSelectable()
@@ -94,8 +142,24 @@ func (fn *FormNavigation) SetupNavigation() {
 		fn.ep.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
 	}
 
+	// Emphasize the focused panel and pulse it briefly
+	fn.highlightFocus()
+
 	// Set initial help text
 	fn.updateHelpText()
+}
+
+func (fn *FormNavigation) highlightFocus() {
+	app := fn.ep.GetTUI().GetApplication()
+	for i, component := range fn.focusGroup {
+		if setter, ok := component.(motion.BorderSetter); ok {
+			if i == fn.currentFocus {
+				motion.SetFocusBorder(app, setter, setter)
+			} else {
+				motion.ClearFocusBorder(setter)
+			}
+		}
+	}
 }
 
 func (fn *FormNavigation) setupHelpTexts() {
@@ -110,14 +174,14 @@ func (fn *FormNavigation) setupHelpTexts() {
 	}
 
 	// Help text for Browse Environments search
-	fn.helpTexts[fn.ep.browseEnvsSearch] = "Search Environments: Type to search | Tab: Switch | Ctrl+N: New Environment"
+	fn.helpTexts[fn.ep.browseEnvsSearch] = "Search Environments: Type to search | Tab: Results | Ctrl+N: New | Esc: Back"
 
 	// Help text for Browse Environments list
-	fn.helpTexts[fn.ep.browseEnvsList] = "Environment Results: ↑↓ Navigate | Enter: View details | Tab: Switch | Ctrl+N: New Environment"
+	fn.helpTexts[fn.ep.browseEnvsList] = "Environments: ↑↓ Navigate | Enter: Details | a: New | e: Edit | d: Delete | c: Copy key | /: Search | r: Refresh | m: Actions | Tab: Switch"
 
 	// Help text for Environment Details table (will be set when details view is shown)
 	if fn.ep.browseEnvsDetails != nil {
-		fn.helpTexts[fn.ep.browseEnvsDetails] = "Environment Details: ↑↓ Navigate | Enter: Edit (Name/Email/Tags) | c: Copy field | Backspace: Back | Tab: Switch | Ctrl+N: New Environment"
+		fn.helpTexts[fn.ep.browseEnvsDetails] = "Environment: ↑↓ Navigate | Enter: Edit field | e: Edit all | d: Delete | c: Copy | m: Actions | Backspace: Back | Tab: Switch"
 	}
 }
 
@@ -195,6 +259,7 @@ func (fn *FormNavigation) SetFocusAtIndex(index int) {
 	}
 
 	fn.ep.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 	fn.updateHelpText()
 }
 
@@ -214,6 +279,7 @@ func (fn *FormNavigation) ShiftFocusForward() {
 	}
 
 	fn.ep.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 	fn.updateHelpText()
 }
 
@@ -233,6 +299,7 @@ func (fn *FormNavigation) ShiftFocusBackward() {
 	}
 
 	fn.ep.GetTUI().GetApplication().SetFocus(fn.focusGroup[fn.currentFocus])
+	fn.highlightFocus()
 	fn.updateHelpText()
 }
 
@@ -270,7 +337,7 @@ func (fn *FormNavigation) setupEnvironmentTableInputCapture(table *tview.Table, 
 							if labelCell != nil {
 								fieldName = strings.TrimSuffix(labelCell.Text, ":")
 							}
-							fn.ep.UpdateStatus(fmt.Sprintf("Copied %s to clipboard", fieldName))
+							fn.ep.Notify(fmt.Sprintf("Copied %s to clipboard", fieldName))
 						} else {
 							fn.ep.ShowError("No value to copy")
 						}
@@ -287,7 +354,7 @@ func (fn *FormNavigation) setupEnvironmentTableInputCapture(table *tview.Table, 
 
 // setupBrowseEnvsListInputCapture sets up input capture for the browse environments list
 func (fn *FormNavigation) setupBrowseEnvsListInputCapture() {
-	fn.ep.browseEnvsList.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+	fn.ep.browseEnvsList.SetInputCapture(fn.wrapInput(func(event *tcell.EventKey) *tcell.EventKey {
 		if event == nil {
 			return event
 		}
@@ -307,7 +374,7 @@ func (fn *FormNavigation) setupBrowseEnvsListInputCapture() {
 						// Set up input capture for details table
 						fn.setupDetailsTableInputCapture()
 						// Set help text for details table
-						fn.helpTexts[fn.ep.browseEnvsDetails] = "Environment Details: ↑↓ Navigate | c: Copy field | Backspace: Back | Tab: Switch | Ctrl+N: New Environment"
+						fn.helpTexts[fn.ep.browseEnvsDetails] = "Environment: ↑↓ Navigate | Enter: Edit field | e: Edit all | d: Delete | c: Copy | m: Actions | Backspace: Back | Tab: Switch"
 						// Update focus group to include details table
 						fn.updateFocusGroupForDetails()
 						// Set focus to details table
@@ -325,10 +392,31 @@ func (fn *FormNavigation) setupBrowseEnvsListInputCapture() {
 		case tcell.KeyTab, tcell.KeyBacktab:
 			// Allow Tab to pass through to parent for navigation
 			return event
+		case tcell.KeyRune:
+			switch event.Rune() {
+			case 'a', 'A':
+				fn.ep.GetTUI().GetNavigation().ShowNewEnvironment(false)
+				return nil
+			case 'e', 'E':
+				fn.ep.editSelectedEnv()
+				return nil
+			case 'd', 'D':
+				fn.ep.deleteSelectedEnv()
+				return nil
+			case 'r', 'R':
+				fn.ep.Refresh()
+				return nil
+			case '/':
+				fn.ep.focusSearch()
+				return nil
+			case 'm', 'M':
+				fn.ep.openActionsForList()
+				return nil
+			}
 		}
 
 		return event
-	})
+	}))
 }
 
 // setupDetailsTableInputCapture sets up input capture for the environment details table
@@ -337,7 +425,7 @@ func (fn *FormNavigation) setupDetailsTableInputCapture() {
 		return
 	}
 
-	fn.ep.browseEnvsDetails.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+	fn.ep.browseEnvsDetails.SetInputCapture(fn.wrapInput(func(event *tcell.EventKey) *tcell.EventKey {
 		if event == nil {
 			return event
 		}
@@ -368,7 +456,7 @@ func (fn *FormNavigation) setupDetailsTableInputCapture() {
 			}
 			return event
 
-		case tcell.KeyEsc:
+		case tcell.KeyEsc, tcell.KeyBackspace2, tcell.KeyBackspace:
 			// Go back to search view
 			fn.ep.showSearchView()
 			// Update focus group back to search view
@@ -384,6 +472,24 @@ func (fn *FormNavigation) setupDetailsTableInputCapture() {
 
 		case tcell.KeyRune:
 			switch event.Rune() {
+			case 'a', 'A':
+				fn.ep.GetTUI().GetNavigation().ShowNewEnvironment(false)
+				return nil
+			case 'e', 'E':
+				fn.ep.editSelectedEnv()
+				return nil
+			case 'd', 'D':
+				fn.ep.deleteSelectedEnv()
+				return nil
+			case 'r', 'R':
+				fn.ep.Refresh()
+				return nil
+			case '/':
+				fn.ep.focusSearch()
+				return nil
+			case 'm', 'M':
+				fn.ep.openActionsForDetails()
+				return nil
 			case 'c', 'C':
 				// Copy the selected field value to clipboard
 				row, _ := fn.ep.browseEnvsDetails.GetSelection()
@@ -400,7 +506,7 @@ func (fn *FormNavigation) setupDetailsTableInputCapture() {
 							if labelCell != nil {
 								fieldName = strings.TrimSuffix(labelCell.Text, ":")
 							}
-							fn.ep.UpdateStatus(fmt.Sprintf("Copied %s to clipboard", fieldName))
+							fn.ep.Notify(fmt.Sprintf("Copied %s to clipboard", fieldName))
 						} else {
 							fn.ep.ShowError("No value to copy")
 						}
@@ -411,7 +517,7 @@ func (fn *FormNavigation) setupDetailsTableInputCapture() {
 		}
 
 		return event
-	})
+	}))
 }
 
 // updateFocusGroupForDetails updates the focus group to include the details table
@@ -444,6 +550,7 @@ func (fn *FormNavigation) updateFocusGroupForDetails() {
 	if fn.ep.browseEnvsDetails != nil {
 		fn.ep.browseEnvsDetails.SetSelectable(true, false)
 	}
+	fn.highlightFocus()
 }
 
 // updateFocusGroupForSearch updates the focus group back to search view
@@ -470,6 +577,7 @@ func (fn *FormNavigation) updateFocusGroupForSearch() {
 
 	fn.focusGroup = focusGroup
 	fn.currentFocus = len(fn.focusGroup) - 1 // Focus on results list
+	fn.highlightFocus()
 }
 
 // updateFocusGroupForEDS updates the focus group to include the EDS table
@@ -507,9 +615,10 @@ func (fn *FormNavigation) updateFocusGroupForEDS() {
 		// Setup input capture for EDS table
 		fn.setupEDSTableInputCapture()
 		// Set help text for EDS table
-		fn.helpTexts[fn.ep.browseEnvsEDSTable] = "Environment from EDS: ↑↓ Navigate | c: Copy field | Tab: Switch | Ctrl+N: New Environment"
+		fn.helpTexts[fn.ep.browseEnvsEDSTable] = "Environment from EDS: ↑↓ Navigate | c: Copy | a: Add to profile | m: Actions | /: Search | Tab: Switch"
 		// Set focus to EDS table
 		fn.ep.GetTUI().GetApplication().SetFocus(fn.ep.browseEnvsEDSTable)
+		fn.highlightFocus()
 		// Update help text
 		fn.updateHelpText()
 	}
@@ -521,7 +630,7 @@ func (fn *FormNavigation) setupEDSTableInputCapture() {
 		return
 	}
 
-	fn.ep.browseEnvsEDSTable.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+	fn.ep.browseEnvsEDSTable.SetInputCapture(fn.wrapInput(func(event *tcell.EventKey) *tcell.EventKey {
 		if event == nil {
 			return event
 		}
@@ -537,6 +646,20 @@ func (fn *FormNavigation) setupEDSTableInputCapture() {
 
 		case tcell.KeyRune:
 			switch event.Rune() {
+			case 'a', 'A':
+				if fn.ep.currentEDSEnv != nil {
+					fn.ep.addEDSToProfile(fn.ep.currentEDSEnv, false)
+				}
+				return nil
+			case '/':
+				fn.ep.focusSearch()
+				return nil
+			case 'r', 'R':
+				fn.ep.ResetAndReload()
+				return nil
+			case 'm', 'M':
+				fn.ep.openActionsForEDS()
+				return nil
 			case 'c', 'C':
 				// Copy the selected field value to clipboard
 				row, _ := fn.ep.browseEnvsEDSTable.GetSelection()
@@ -553,7 +676,7 @@ func (fn *FormNavigation) setupEDSTableInputCapture() {
 							if labelCell != nil {
 								fieldName = strings.TrimSuffix(labelCell.Text, ":")
 							}
-							fn.ep.UpdateStatus(fmt.Sprintf("Copied %s to clipboard", fieldName))
+							fn.ep.Notify(fmt.Sprintf("Copied %s to clipboard", fieldName))
 						} else {
 							fn.ep.ShowError("No value to copy")
 						}
@@ -564,5 +687,5 @@ func (fn *FormNavigation) setupEDSTableInputCapture() {
 		}
 
 		return event
-	})
+	}))
 }

@@ -86,6 +86,17 @@ func (n *Navigation) ShowNewEnvironment(replace bool) {
 	n.UpdateStatus()
 }
 
+// ShowSystem displays the system page
+func (n *Navigation) ShowSystem(replace bool) {
+	systemPage := n.app.GetRouter().CreatePage(n.app, "system")
+	n.StorePageInstance("system", systemPage)
+	page := systemPage.Create()
+	n.addPage("system", page)
+	n.setCurrentPage("system", replace)
+	systemPage.RestoreNavigationState()
+	n.UpdateStatus()
+}
+
 // ShowHelp displays the help page
 func (n *Navigation) ShowHelp(replace bool) {
 	// Create fresh HelpPage instance using factory

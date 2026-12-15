@@ -57,6 +57,21 @@ func (cm *ComponentManager) ClearStatusBar() {
 	cm.statusBar.ClearCustomHelp()
 }
 
+// Notify shows a transient message on the status line.
+func (cm *ComponentManager) Notify(message string) {
+	cm.statusBar.Notify(message)
+}
+
+// StartBusy shows an animated spinner on the status line.
+func (cm *ComponentManager) StartBusy(label string) {
+	cm.statusBar.StartBusy(label)
+}
+
+// StopBusy stops the spinner.
+func (cm *ComponentManager) StopBusy() {
+	cm.statusBar.StopBusy()
+}
+
 // RefreshInfoBar refreshes the info bar with current data
 func (cm *ComponentManager) RefreshInfoBar() {
 	cm.infoBar.Refresh()

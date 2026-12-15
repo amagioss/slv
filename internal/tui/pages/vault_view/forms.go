@@ -7,7 +7,7 @@ import (
 
 func (vvp *VaultViewPage) createAddItemForm() *tview.Form {
 	form := tview.NewForm().
-		AddInputField("Name", "", 40, nil, nil)
+		AddInputField("Name *", "", 40, nil, nil)
 
 	// Add manual paste handler to Name field
 	nameField := form.GetFormItem(0).(*tview.InputField)

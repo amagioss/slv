@@ -1,19 +1,21 @@
 package vault_edit
 
 import (
-	"strings"
+	"path/filepath"
 
 	"github.com/rivo/tview"
 	"slv.sh/slv/internal/core/environments"
+	"slv.sh/slv/internal/tui/theme"
 	"slv.sh/slv/internal/tui/utils"
 )
 
 func (vep *VaultEditPage) createVaultConfigForm() *tview.Form {
 	vaultConfigForm := tview.NewForm()
+	theme.StyleForm(vaultConfigForm)
 
 	// Vault Metadata Section
-	vaultConfigForm.AddInputField("Vault Name", "", 30, nil, nil).
-		AddInputField("File Name", "", 40, nil, nil).
+	vaultConfigForm.AddInputField("Vault Name *", "", 30, nil, nil).
+		AddInputField("File Name *", "", 40, nil, nil).
 		AddInputField("K8s Namespace (optional)", "", 30, nil, nil)
 
 	// Attach paste handler to all input fields
@@ -28,7 +30,7 @@ func (vep *VaultEditPage) createVaultConfigForm() *tview.Form {
 		SetTitleAlign(tview.AlignLeft)
 
 	vaultConfigForm.GetFormItem(0).(*tview.InputField).SetText(vep.vault.Name)
-	vaultConfigForm.GetFormItem(1).(*tview.InputField).SetText(strings.Split(vep.filePath, "/")[len(strings.Split(vep.filePath, "/"))-1])
+	vaultConfigForm.GetFormItem(1).(*tview.InputField).SetText(filepath.Base(vep.filePath))
 	vaultConfigForm.GetFormItem(2).(*tview.InputField).SetText(vep.vault.Namespace)
 
 	vep.vaultConfigForm = vaultConfigForm
@@ -38,6 +40,7 @@ func (vep *VaultEditPage) createVaultConfigForm() *tview.Form {
 func (vep *VaultEditPage) createVaultOptionsForm() *tview.Form {
 
 	optionsForm := tview.NewForm()
+	theme.StyleForm(optionsForm)
 
 	// Vault Options
 	optionsForm.AddCheckbox("Enable Hashing", false, nil).
@@ -61,6 +64,7 @@ func (vep *VaultEditPage) createVaultOptionsForm() *tview.Form {
 
 func (vep *VaultEditPage) createVaultGrantAccessForm() *tview.Form {
 	grantAccessForm := tview.NewForm()
+	theme.StyleForm(grantAccessForm)
 	grantAccessForm.AddInputField("Public Key / Search String", "", 80, nil, func(text string) {
 		// Only allow search if vault is unlocked
 		if vep.IsVaultUnlocked() {
@@ -98,6 +102,7 @@ func (vep *VaultEditPage) createVaultGrantAccessForm() *tview.Form {
 func (vep *VaultEditPage) createVaultShareWithSelfForm() *tview.Form {
 
 	shareWithSelfForm := tview.NewForm()
+	theme.StyleForm(shareWithSelfForm)
 	shareWithSelfForm.AddCheckbox("Share with Self", false, func(checked bool) {
 		// Only allow changes if vault is unlocked
 		if vep.IsVaultUnlocked() {
@@ -118,10 +123,12 @@ func (vep *VaultEditPage) createVaultShareWithSelfForm() *tview.Form {
 	}
 
 	selfEnv := environments.GetSelf()
-	for _, env := range vep.grantedEnvs {
-		if env.PublicKey == selfEnv.PublicKey {
-			shareWithSelfForm.GetFormItem(0).(*tview.Checkbox).SetChecked(true)
-			break
+	if selfEnv != nil {
+		for _, env := range vep.grantedEnvs {
+			if env.PublicKey == selfEnv.PublicKey {
+				shareWithSelfForm.GetFormItem(0).(*tview.Checkbox).SetChecked(true)
+				break
+			}
 		}
 	}
 	vep.shareWithSelfForm = shareWithSelfForm
@@ -130,6 +137,7 @@ func (vep *VaultEditPage) createVaultShareWithSelfForm() *tview.Form {
 
 func (vep *VaultEditPage) createVaultShareWithK8sForm() *tview.Form {
 	shareWithK8sForm := tview.NewForm()
+	theme.StyleForm(shareWithK8sForm)
 	shareWithK8sForm.AddCheckbox("Share with K8s Context", false, func(checked bool) {
 		// Only allow changes if vault is unlocked
 		if vep.IsVaultUnlocked() {

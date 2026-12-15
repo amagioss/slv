@@ -12,7 +12,21 @@ func (n *Navigation) addPage(name string, page tview.Primitive) {
 }
 
 // setCurrentPage sets the current active page (now uses Router infrastructure)
+func (n *Navigation) hidePage(name string) {
+	if name == "" {
+		return
+	}
+	if page, exists := n.pageInstances[name]; exists && page != nil {
+		if handler, ok := page.(interface{ OnHide() }); ok {
+			handler.OnHide()
+		}
+	}
+}
+
 func (n *Navigation) setCurrentPage(name string, replace bool) {
+	if old := n.GetCurrentPage(); old != "" && old != name {
+		n.hidePage(old)
+	}
 	n.app.GetRouter().NavigateToPage(name, n.app.GetComponents(), replace)
 	n.UpdateStatus()
 }
@@ -21,6 +35,7 @@ func (n *Navigation) setCurrentPage(name string, replace bool) {
 func (n *Navigation) GoBack() {
 	// Save current page state before navigating back
 	n.saveCurrentPageState()
+	n.hidePage(n.GetCurrentPage())
 
 	if err := n.app.GetRouter().GoBackWithComponents(n.app.GetComponents()); err != nil {
 		// If no pages in stack, show error
@@ -37,10 +52,10 @@ func (n *Navigation) GoBack() {
 		// Only refresh pages that have meaningful refresh logic
 		// Skip refresh for static pages (like main page)
 		switch currentPage {
-		case "main", "help", "profiles", "environments":
+		case "main", "help", "system":
 			// These pages don't need refresh - they're static
-		case "vaults", "vault-details", "new-vault":
-			// These pages need refresh to show current state
+		default:
+			// Refresh data-driven pages to show current state
 			page.Refresh()
 		}
 	}
@@ -63,6 +78,8 @@ func (n *Navigation) NavigateTo(pageName string, replace bool) {
 		n.ShowEnvironments(replace)
 	case "help":
 		n.ShowHelp(replace)
+	case "system":
+		n.ShowSystem(replace)
 	case "new-vault":
 		n.ShowNewVault(replace)
 	default:

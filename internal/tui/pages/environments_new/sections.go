@@ -6,13 +6,49 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
-	"slv.sh/slv/internal/tui/clipboard"
 	"slv.sh/slv/internal/core/environments"
 	"slv.sh/slv/internal/core/environments/envproviders"
+	"slv.sh/slv/internal/core/input"
 	"slv.sh/slv/internal/core/profiles"
+	"slv.sh/slv/internal/tui/clipboard"
 	"slv.sh/slv/internal/tui/theme"
 	"slv.sh/slv/internal/tui/utils"
 )
+
+type formCapturable interface {
+	GetInputCapture() func(*tcell.EventKey) *tcell.EventKey
+	SetInputCapture(func(*tcell.EventKey) *tcell.EventKey) *tview.Box
+}
+
+func attachFormShortcuts(form *tview.Form, submit func()) {
+	attach := func(p tview.Primitive) {
+		c, ok := p.(formCapturable)
+		if !ok {
+			return
+		}
+		existing := c.GetInputCapture()
+		c.SetInputCapture(func(ev *tcell.EventKey) *tcell.EventKey {
+			if ev == nil {
+				return nil
+			}
+			if ev.Key() == tcell.KeyCtrlS {
+				submit()
+				return nil
+			}
+			if existing != nil {
+				return existing(ev)
+			}
+			return ev
+		})
+	}
+	attach(form)
+	for i := 0; i < form.GetFormItemCount(); i++ {
+		attach(form.GetFormItem(i))
+	}
+	for i := 0; i < form.GetButtonCount(); i++ {
+		attach(form.GetButton(i))
+	}
+}
 
 // showMetadataForm shows the metadata form
 func (nep *NewEnvironmentPage) showMetadataForm() {
@@ -22,10 +58,11 @@ func (nep *NewEnvironmentPage) showMetadataForm() {
 	colors := theme.GetCurrentPalette()
 
 	// Create metadata form
-	nep.metadataForm = tview.NewForm().
-		AddInputField("Name *", nep.envName, 40, nil, func(text string) {
-			nep.envName = text
-		}).
+	nep.metadataForm = tview.NewForm()
+	theme.StyleForm(nep.metadataForm)
+	nep.metadataForm.AddInputField("Name *", nep.envName, 40, nil, func(text string) {
+		nep.envName = text
+	}).
 		AddInputField("Email", nep.envEmail, 40, nil, func(text string) {
 			nep.envEmail = text
 		}).
@@ -41,21 +78,19 @@ func (nep *NewEnvironmentPage) showMetadataForm() {
 		}).
 		AddCheckbox("Quantum Safe", nep.quantumSafe, func(checked bool) {
 			nep.quantumSafe = checked
-		}).
-		AddButton("Next", func() {
-			if nep.envName == "" {
-				nep.ShowError("Name is required")
-				return
-			}
-			// Check if provider needs configuration
-			if nep.selectedProvider == "direct" {
-				// Direct doesn't need config, go to confirmation
-				nep.showConfirmation()
-			} else {
-				// Show provider config (including password)
-				nep.showProviderConfig()
-			}
-		}).
+		})
+	metadataNext := func() {
+		if nep.envName == "" {
+			nep.ShowError("Name is required")
+			return
+		}
+		if nep.selectedProvider == "direct" {
+			nep.showConfirmation()
+		} else {
+			nep.showProviderConfig()
+		}
+	}
+	nep.metadataForm.AddButton("Next", metadataNext).
 		AddButton("Back", func() {
 			nep.showProviderSelection()
 		}).
@@ -85,6 +120,8 @@ func (nep *NewEnvironmentPage) showMetadataForm() {
 
 	// Set focus
 	nep.GetTUI().GetApplication().SetFocus(nep.metadataForm)
+
+	attachFormShortcuts(nep.metadataForm, metadataNext)
 
 	// Update help text
 	if nep.navigation != nil {
@@ -141,10 +178,11 @@ func (nep *NewEnvironmentPage) showProviderSelection() {
 	nep.providerList.SetWrapAround(false) // Disable looping behavior
 
 	// Create a flex with cancel button
-	nep.providerCancelForm = tview.NewForm().
-		AddButton("Cancel", func() {
-			nep.GetTUI().GetNavigation().GoBack()
-		})
+	nep.providerCancelForm = tview.NewForm()
+	theme.StyleForm(nep.providerCancelForm)
+	nep.providerCancelForm.AddButton("Cancel", func() {
+		nep.GetTUI().GetNavigation().GoBack()
+	})
 
 	nep.providerCancelForm.SetButtonsAlign(tview.AlignCenter).
 		SetBackgroundColor(colors.Background)
@@ -202,6 +240,7 @@ func (nep *NewEnvironmentPage) showProviderConfig() {
 
 	// Create provider config form
 	nep.providerForm = tview.NewForm()
+	theme.StyleForm(nep.providerForm)
 
 	for _, arg := range providerArgs {
 		argId := arg.Id()
@@ -259,16 +298,34 @@ func (nep *NewEnvironmentPage) showProviderConfig() {
 		}
 	}
 
-	nep.providerForm.AddButton("Next", func() {
-		// Validate required fields
+	if nep.selectedProvider == envproviders.PasswordProviderId {
+		nep.providerForm.AddTextView("Password Policy", "At least 10 characters with uppercase, lowercase, digit and special character", 70, 1, false, false)
+		nep.providerForm.AddPasswordField("Confirm Password *", nep.providerConfirm, 40, '*', func(text string) {
+			nep.providerConfirm = text
+		})
+	}
+
+	providerNext := func() {
 		for _, arg := range providerArgs {
 			if arg.Required() && nep.providerInputs[arg.Id()] == "" {
 				nep.ShowError(fmt.Sprintf("%s is required", arg.Name()))
 				return
 			}
 		}
+		if nep.selectedProvider == envproviders.PasswordProviderId {
+			password := nep.providerInputs["password"]
+			if password != nep.providerConfirm {
+				nep.ShowError("Passwords do not match")
+				return
+			}
+			if err := input.DefaultPasswordPolicy().Validate(password); err != nil {
+				nep.ShowError(err.Error())
+				return
+			}
+		}
 		nep.showConfirmation()
-	}).
+	}
+	nep.providerForm.AddButton("Next", providerNext).
 		AddButton("Back", func() {
 			nep.showMetadataForm()
 		}).
@@ -291,6 +348,8 @@ func (nep *NewEnvironmentPage) showProviderConfig() {
 
 	// Set focus
 	nep.GetTUI().GetApplication().SetFocus(nep.providerForm)
+
+	attachFormShortcuts(nep.providerForm, providerNext)
 
 	// Update help text
 	if nep.navigation != nil {
@@ -330,13 +389,13 @@ func (nep *NewEnvironmentPage) showConfirmation() {
 		SetTextColor(colors.TextPrimary)
 	nep.confirmText.SetBackgroundColor(colors.Background)
 
-	nep.confirmForm = tview.NewForm().
-		AddCheckbox("Add to active profile", nep.addToProfile, func(checked bool) {
-			nep.addToProfile = checked
-		}).
-		AddButton("Create", func() {
-			nep.createEnvironment()
-		}).
+	nep.confirmForm = tview.NewForm()
+	theme.StyleForm(nep.confirmForm)
+	nep.confirmForm.AddCheckbox("Add to active profile", nep.addToProfile, func(checked bool) {
+		nep.addToProfile = checked
+	})
+	confirmCreate := func() { nep.createEnvironment() }
+	nep.confirmForm.AddButton("Create", confirmCreate).
 		AddButton("Back", func() {
 			if nep.selectedProvider == "direct" {
 				// Direct doesn't have config, go back to metadata
@@ -372,6 +431,8 @@ func (nep *NewEnvironmentPage) showConfirmation() {
 
 	// Set focus
 	nep.GetTUI().GetApplication().SetFocus(nep.confirmForm)
+
+	attachFormShortcuts(nep.confirmForm, confirmCreate)
 
 	// Update help text
 	if nep.navigation != nil {
@@ -435,10 +496,11 @@ func (nep *NewEnvironmentPage) showResult() {
 		SetScrollable(false)
 	infoText.SetBackgroundColor(colors.Background)
 
-	nep.resultForm = tview.NewForm().
-		AddButton("Create Another", func() {
-			nep.Refresh()
-		}).
+	nep.resultForm = tview.NewForm()
+	theme.StyleForm(nep.resultForm)
+	nep.resultForm.AddButton("Create Another", func() {
+		nep.Refresh()
+	}).
 		AddButton("View Environments", func() {
 			nep.GetTUI().GetNavigation().ShowEnvironments(true)
 		}).

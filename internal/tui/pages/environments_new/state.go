@@ -29,6 +29,7 @@ func (nep *NewEnvironmentPage) ClearNavigationState() {
 	nep.quantumSafe = true
 	nep.selectedProvider = ""
 	nep.providerInputs = make(map[string]string)
+	nep.providerConfirm = ""
 	nep.addToProfile = false
 	nep.createdEnv = nil
 	nep.secretKey = ""

@@ -41,7 +41,7 @@ func (fn *FormNavigation) SetupNavigation() {
 
 // setupHelpTexts sets up help text for each component
 func (fn *FormNavigation) setupHelpTexts() {
-	fn.helpTexts[fn.mp.list] = "Main Menu: ↑/↓ Navigate | Enter: Select | v: Vaults | p: Profiles | e: Environments | h: Help"
+	fn.helpTexts[fn.mp.list] = "Main Menu: ↑/↓ Navigate | Enter: Select | v: Vaults | p: Profiles | e: Environments | s: System | h: Help | ?: Help"
 }
 
 // updateHelpText updates the status bar with help text for the currently focused component
@@ -70,6 +70,10 @@ func (fn *FormNavigation) handleListInputCapture(event *tcell.EventKey) *tcell.E
 		case 'e', 'E':
 			// Navigate to environments
 			fn.mp.NavigateTo("environments", false)
+			return nil
+		case 's', 'S':
+			// Navigate to system
+			fn.mp.NavigateTo("system", false)
 			return nil
 		case 'h', 'H':
 			// Navigate to help

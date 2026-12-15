@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strings"
 	"sync"
@@ -9,12 +10,14 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
-	"slv.sh/slv/internal/tui/clipboard"
 	"slv.sh/slv/internal/core/config"
 	"slv.sh/slv/internal/core/vaults"
+	"slv.sh/slv/internal/tui/clipboard"
 	"slv.sh/slv/internal/tui/components"
 	"slv.sh/slv/internal/tui/core"
 	"slv.sh/slv/internal/tui/interfaces"
+	"slv.sh/slv/internal/tui/logo"
+	"slv.sh/slv/internal/tui/motion"
 	"slv.sh/slv/internal/tui/navigation"
 	"slv.sh/slv/internal/tui/pages"
 	"slv.sh/slv/internal/tui/pages/environments"
@@ -22,6 +25,7 @@ import (
 	"slv.sh/slv/internal/tui/pages/help"
 	"slv.sh/slv/internal/tui/pages/mainpage"
 	"slv.sh/slv/internal/tui/pages/profiles"
+	"slv.sh/slv/internal/tui/pages/system"
 	"slv.sh/slv/internal/tui/pages/vault_browse"
 	"slv.sh/slv/internal/tui/pages/vault_edit"
 	"slv.sh/slv/internal/tui/pages/vault_new"
@@ -29,12 +33,19 @@ import (
 	"slv.sh/slv/internal/tui/theme"
 )
 
+type modalEntry struct {
+	pageName string
+	restore  func()
+}
+
 // TUI represents the main TUI application
 type TUI struct {
 	app        *core.Application
 	navigation *navigation.Navigation
 	components *components.ComponentManager
 	rootLayout tview.Primitive // Store root layout for splash screen transition
+	modalStack []modalEntry
+	modalSeq   int
 }
 
 // NewTUI creates a new TUI instance
@@ -110,6 +121,12 @@ func (t *TUI) setupPages() {
 	t.app.GetRouter().RegisterPageFactory("environments_new", interfaces.PageFactoryFunc(func(params ...interface{}) interfaces.Page {
 		tui := params[0].(interfaces.TUIInterface)
 		return environments_new.NewNewEnvironmentPage(tui)
+	}))
+
+	// Register system page factory
+	t.app.GetRouter().RegisterPageFactory("system", interfaces.PageFactoryFunc(func(params ...interface{}) interfaces.Page {
+		tui := params[0].(interfaces.TUIInterface)
+		return system.NewSystemPage(tui)
 	}))
 
 	// Register help page factory
@@ -211,155 +228,407 @@ func (t *TUI) GetRouter() interfaces.RouterInterface {
 	return t.app.GetRouter()
 }
 
+// openModal registers and focuses a modal page on top of the current page.
+func (t *TUI) openModal(pageName string, focus tview.Primitive, restoreFocus func()) {
+	prev := t.GetApplication().GetFocus()
+	if restoreFocus == nil && prev != nil {
+		restoreFocus = func() {
+			t.GetApplication().SetFocus(prev)
+		}
+	}
+	t.modalStack = append(t.modalStack, modalEntry{pageName: pageName, restore: restoreFocus})
+	if focus != nil {
+		t.GetApplication().SetFocus(focus)
+	}
+}
+
+// HasOpenModal reports whether any modal is currently open.
+func (t *TUI) HasOpenModal() bool {
+	return len(t.modalStack) > 0
+}
+
+// CloseModal closes the top-most modal and restores focus. It returns true if
+// a modal was open.
+func (t *TUI) CloseModal() bool {
+	if len(t.modalStack) == 0 {
+		return false
+	}
+	top := t.modalStack[len(t.modalStack)-1]
+	t.modalStack = t.modalStack[:len(t.modalStack)-1]
+	t.components.GetMainContentPages().RemovePage(top.pageName)
+	if top.restore != nil {
+		top.restore()
+	}
+	return true
+}
+
+func (t *TUI) nextModalPageName(prefix string) string {
+	t.modalSeq++
+	return fmt.Sprintf("%s-%d", prefix, t.modalSeq)
+}
+
 // ShowError shows an error modal
 func (t *TUI) ShowError(message string) {
+	colors := theme.GetCurrentPalette()
 	modal := tview.NewModal().
-		SetText("Error: " + message).
-		AddButtons([]string{"OK"}).
-		SetDoneFunc(func(int, string) {
-			t.components.GetMainContentPages().RemovePage("error")
-		})
-
-	// Add modal to the main content pages
-	t.components.GetMainContentPages().AddPage("error", modal, true, true)
+		SetText("Error: " + message + "\n\nEsc / Enter: Close").
+		AddButtons([]string{"OK"})
+	modal.SetBackgroundColor(colors.BackgroundDark)
+	modal.SetTextColor(colors.TextPrimary)
+	modal.SetBorderColor(colors.Error)
+	modal.SetTitle(" Error ").SetTitleColor(colors.Error)
+	pageName := t.nextModalPageName("error")
+	modal.SetDoneFunc(func(int, string) {
+		t.CloseModal()
+	})
+	modal.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyEsc || event.Key() == tcell.KeyEnter {
+			t.CloseModal()
+			return nil
+		}
+		return event
+	})
+	t.components.GetMainContentPages().AddPage(pageName, modal, true, true)
+	t.openModal(pageName, modal, nil)
+	motion.SemanticBorder(t.GetApplication(), modal, modal, colors.Error)
 }
 
 // ShowInfo shows an info modal
 func (t *TUI) ShowInfo(message string) {
+	colors := theme.GetCurrentPalette()
 	modal := tview.NewModal().
-		SetText(message).
-		AddButtons([]string{"OK"}).
-		SetDoneFunc(func(int, string) {
-			t.components.GetMainContentPages().RemovePage("info")
-		})
-
-	// Add modal to the main content pages
-	t.components.GetMainContentPages().AddPage("info", modal, true, true)
+		SetText(message + "\n\nEsc / Enter: Close").
+		AddButtons([]string{"OK"})
+	modal.SetBackgroundColor(colors.BackgroundDark)
+	modal.SetTextColor(colors.TextPrimary)
+	modal.SetBorderColor(colors.Border)
+	modal.SetTitle(" Information ").SetTitleColor(colors.AccentBright)
+	pageName := t.nextModalPageName("info")
+	modal.SetDoneFunc(func(int, string) {
+		t.CloseModal()
+	})
+	modal.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyEsc || event.Key() == tcell.KeyEnter {
+			t.CloseModal()
+			return nil
+		}
+		return event
+	})
+	t.components.GetMainContentPages().AddPage(pageName, modal, true, true)
+	t.openModal(pageName, modal, nil)
+	motion.AccentBorder(t.GetApplication(), modal, modal)
 }
 
 // ShowConfirmation shows a confirmation modal
 func (t *TUI) ShowConfirmation(message string, onConfirm func(), onCancel func()) {
-	modal := tview.NewModal().
-		SetText(message).
-		AddButtons([]string{"Cancel", "Yes"}).
-		SetDoneFunc(func(buttonIndex int, buttonLabel string) {
-			t.components.GetMainContentPages().RemovePage("confirmation")
-			if buttonLabel == "Yes" && onConfirm != nil {
-				onConfirm()
-			} else if buttonLabel == "Cancel" && onCancel != nil {
-				onCancel()
-			}
-		})
-
-	// Add modal to the main content pages
-	t.components.GetMainContentPages().AddPage("confirmation", modal, true, true)
+	t.ShowConfirmationWithFocus(message, "Yes", "Cancel", onConfirm, onCancel, nil)
 }
 
 // ShowConfirmationWithFocus shows a confirmation modal with focus restoration
 func (t *TUI) ShowConfirmationWithFocus(message string, confirmButtonText string, cancelButtonText string, onConfirm func(), onCancel func(), restoreFocus func()) {
+	colors := theme.GetCurrentPalette()
+	isDanger := isDestructiveLabel(confirmButtonText) || isDestructiveLabel(message)
+	borderColor := colors.Warning
+	titleColor := colors.Warning
+	title := " Confirm "
+	flashColor := colors.Warning
+	if isDanger {
+		borderColor = colors.Error
+		titleColor = colors.Error
+		title = " Confirm Destructive Action "
+		flashColor = colors.Error
+	}
 	modal := tview.NewModal().
-		SetText(message).
-		AddButtons([]string{cancelButtonText, confirmButtonText}).
-		SetDoneFunc(func(buttonIndex int, buttonLabel string) {
-			t.components.GetMainContentPages().RemovePage("confirmation")
-
-			// Restore focus after modal is removed
-			if restoreFocus != nil {
-				restoreFocus()
-			}
-
-			if buttonLabel == confirmButtonText && onConfirm != nil {
-				onConfirm()
-			} else if buttonLabel == cancelButtonText && onCancel != nil {
-				onCancel()
-			}
-		})
-
-	// Add modal to the main content pages
-	t.components.GetMainContentPages().AddPage("confirmation", modal, true, true)
-}
-
-// ShowModalForm shows a modal form
-func (t *TUI) ShowModalForm(title string, form *tview.Form, confirmButtonText string, cancelButtonText string, onConfirm func(), onCancel func(), restoreFocus func()) {
-	// Style the form for better button alignment
-	form.SetBorder(true).
-		SetTitle(title).
-		SetTitleAlign(tview.AlignCenter)
-
-	// Add buttons to the form for Cancel and Add
-	form.AddButton(cancelButtonText, func() {
-		t.components.GetMainContentPages().RemovePage("modal-form")
-
-		// Restore focus after modal is removed
-		if restoreFocus != nil {
-			restoreFocus()
-		}
-
-		if onCancel != nil {
+		SetText(message + "\n\nEsc: Cancel · Tab: Switch buttons · Enter: Select").
+		AddButtons([]string{cancelButtonText, confirmButtonText})
+	modal.SetBackgroundColor(colors.BackgroundDark)
+	modal.SetTextColor(colors.TextPrimary)
+	modal.SetBorderColor(borderColor)
+	modal.SetTitle(title).SetTitleColor(titleColor)
+	pageName := t.nextModalPageName("confirmation")
+	modal.SetDoneFunc(func(buttonIndex int, buttonLabel string) {
+		t.CloseModal()
+		if buttonLabel == confirmButtonText && onConfirm != nil {
+			onConfirm()
+		} else if buttonLabel == cancelButtonText && onCancel != nil {
 			onCancel()
 		}
 	})
-
-	form.AddButton(confirmButtonText, func() {
-		t.components.GetMainContentPages().RemovePage("modal-form")
-
-		// Restore focus after modal is removed
-		if restoreFocus != nil {
-			restoreFocus()
-		}
-
-		if onConfirm != nil {
-			onConfirm()
-		}
-	})
-
-	// Set button alignment to center after adding buttons
-	form.SetButtonsAlign(tview.AlignCenter)
-
-	// Create a centered modal-like container with more generous spacing
-	modalContainer := tview.NewFlex().
-		SetDirection(tview.FlexRow).
-		AddItem(nil, 0, 1, false). // Top spacer
-		AddItem(tview.NewFlex().
-			SetDirection(tview.FlexColumn).
-			AddItem(nil, 0, 1, false). // Left spacer
-			AddItem(form, 0, 1, true). // Form in center
-			AddItem(nil, 0, 1, false), // Right spacer
-						0, 1, true). // Form row - let form determine its own height
-		AddItem(nil, 0, 1, false) // Bottom spacer
-
-	// Add modal to the main content pages
-	t.components.GetMainContentPages().AddPage("modal-form", modalContainer, true, true)
-}
-
-// ShowModal shows a generic modal with any content
-func (t *TUI) ShowModal(title string, content tview.Primitive, restoreFocus func()) {
-	// Create a centered modal-like container
-	modalContainer := tview.NewFlex().
-		SetDirection(tview.FlexRow).
-		AddItem(nil, 0, 1, false). // Top spacer
-		AddItem(tview.NewFlex().
-			SetDirection(tview.FlexColumn).
-			AddItem(nil, 0, 1, false).    // Left spacer
-			AddItem(content, 0, 1, true). // Content in center
-			AddItem(nil, 0, 1, false),    // Right spacer
-						0, 1, true). // Content row - let content determine its own height
-		AddItem(nil, 0, 1, false) // Bottom spacer
-
-	// Handle Escape key to close modal
-	modalContainer.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+	modal.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyEsc {
-			t.components.GetMainContentPages().RemovePage("modal")
-			if restoreFocus != nil {
-				restoreFocus()
+			t.CloseModal()
+			if onCancel != nil {
+				onCancel()
 			}
 			return nil
 		}
 		return event
 	})
+	t.components.GetMainContentPages().AddPage(pageName, modal, true, true)
+	t.openModal(pageName, modal, restoreFocus)
+	motion.SemanticBorder(t.GetApplication(), modal, modal, flashColor)
+}
 
-	// Add modal to the main content pages
-	t.components.GetMainContentPages().AddPage("modal", modalContainer, true, true)
+func isDestructiveLabel(text string) bool {
+	lower := strings.ToLower(text)
+	for _, word := range []string{"delete", "remove", "revoke", "reset", "overwrite", "purge", "destroy"} {
+		if strings.Contains(lower, word) {
+			return true
+		}
+	}
+	return false
+}
+
+// ShowModalForm shows a modal form
+func (t *TUI) ShowModalForm(title string, form *tview.Form, confirmButtonText string, cancelButtonText string, onConfirm func(), onCancel func(), restoreFocus func()) {
+	pageName := t.nextModalPageName("modal-form")
+	closeModal := func() {
+		t.CloseModal()
+	}
+	colors := theme.GetCurrentPalette()
+	theme.StyleForm(form)
+	form.SetBorder(true).
+		SetTitle(" " + title + " ").
+		SetTitleAlign(tview.AlignCenter).
+		SetTitleColor(colors.AccentBright).
+		SetBorderColor(colors.Border)
+
+	cancelBtn := func() {
+		closeModal()
+		if onCancel != nil {
+			onCancel()
+		}
+	}
+	confirmBtn := func() {
+		closeModal()
+		if onConfirm != nil {
+			onConfirm()
+		}
+	}
+	form.AddButton(cancelButtonText, cancelBtn)
+	form.AddButton(confirmButtonText, confirmBtn)
+	form.SetButtonsAlign(tview.AlignCenter)
+
+	// Esc cancels the modal form and Ctrl+S submits it, regardless of the
+	// focused field.
+	form.SetCancelFunc(cancelBtn)
+	type modalCapturable interface {
+		GetInputCapture() func(*tcell.EventKey) *tcell.EventKey
+		SetInputCapture(func(*tcell.EventKey) *tcell.EventKey) *tview.Box
+	}
+	attachShortcuts := func(p tview.Primitive) {
+		c, ok := p.(modalCapturable)
+		if !ok {
+			return
+		}
+		existing := c.GetInputCapture()
+		c.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+			if event == nil {
+				return nil
+			}
+			if event.Key() == tcell.KeyCtrlS {
+				confirmBtn()
+				return nil
+			}
+			if existing != nil {
+				return existing(event)
+			}
+			return event
+		})
+	}
+	attachShortcuts(form)
+	for i := 0; i < form.GetFormItemCount(); i++ {
+		attachShortcuts(form.GetFormItem(i))
+	}
+	for i := 0; i < form.GetButtonCount(); i++ {
+		attachShortcuts(form.GetButton(i))
+	}
+
+	hint := tview.NewTextView().
+		SetDynamicColors(true).
+		SetTextAlign(tview.AlignCenter).
+		SetText(fmt.Sprintf("[%s]Tab[%s] Next field  [%s]Enter[%s] Next/Activate  [%s]Ctrl+S[%s] Save  [%s]Esc[%s] Cancel",
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted),
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted),
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted),
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted)))
+
+	body := tview.NewFlex().SetDirection(tview.FlexRow)
+	body.AddItem(form, 0, 1, true)
+	body.AddItem(hint, 1, 0, false)
+
+	modalContainer := tview.NewFlex().
+		SetDirection(tview.FlexRow).
+		AddItem(nil, 0, 1, false).
+		AddItem(tview.NewFlex().
+			SetDirection(tview.FlexColumn).
+			AddItem(nil, 0, 1, false).
+			AddItem(body, 0, 1, true).
+			AddItem(nil, 0, 1, false),
+			0, 2, true).
+		AddItem(nil, 0, 1, false)
+
+	t.components.GetMainContentPages().AddPage(pageName, modalContainer, true, true)
+	t.openModal(pageName, form, restoreFocus)
+	motion.AccentBorder(t.GetApplication(), form, form)
+}
+
+// ShowModal shows a generic modal with any content
+func (t *TUI) ShowModal(title string, content tview.Primitive, restoreFocus func()) {
+	modalContainer := tview.NewFlex().
+		SetDirection(tview.FlexRow).
+		AddItem(nil, 0, 1, false).
+		AddItem(tview.NewFlex().
+			SetDirection(tview.FlexColumn).
+			AddItem(nil, 0, 1, false).
+			AddItem(content, 0, 1, true).
+			AddItem(nil, 0, 1, false),
+			0, 3, true).
+		AddItem(nil, 0, 1, false)
+
+	pageName := t.nextModalPageName("modal")
+	t.components.GetMainContentPages().AddPage(pageName, modalContainer, true, true)
+	t.openModal(pageName, content, restoreFocus)
+}
+
+// ShowTextModal shows a scrollable text modal (press Esc to close, c to copy).
+func (t *TUI) ShowTextModal(title string, text string, restoreFocus func()) {
+	colors := theme.GetCurrentPalette()
+	pageName := t.nextModalPageName("text-modal")
+
+	textView := tview.NewTextView().
+		SetDynamicColors(false).
+		SetScrollable(true).
+		SetWrap(true).
+		SetWordWrap(true).
+		SetText(text)
+	textView.SetTextColor(colors.TextPrimary)
+	textView.SetBackgroundColor(colors.Background)
+	textView.SetBorder(true).
+		SetTitle(" " + title + " ").
+		SetTitleAlign(tview.AlignCenter).
+		SetTitleColor(colors.AccentBright).
+		SetBorderColor(colors.Border)
+	textView.SetBackgroundColor(colors.Background)
+
+	closeBtn := tview.NewButton("Close").SetSelectedFunc(func() {
+		t.CloseModal()
+	})
+	closeBtn.SetLabelColor(colors.TextPrimary)
+	closeBtn.SetBackgroundColor(colors.Accent)
+	closeBtn.SetLabelColorActivated(colors.TextPrimary)
+	closeBtn.SetBackgroundColorActivated(colors.AccentBright)
+
+	btnRow := tview.NewFlex().
+		SetDirection(tview.FlexColumn).
+		AddItem(nil, 0, 1, false).
+		AddItem(closeBtn, 12, 0, true).
+		AddItem(nil, 0, 1, false)
+
+	hint := tview.NewTextView().
+		SetDynamicColors(true).
+		SetTextAlign(tview.AlignCenter).
+		SetText(fmt.Sprintf("[%s]Esc[%s] Close  [%s]Tab[%s] Switch  [%s]c[%s] Copy  [%s]↑↓/PgUp/PgDn[%s] Scroll",
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted),
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted),
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted),
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted)))
+
+	content := tview.NewFlex().
+		SetDirection(tview.FlexRow).
+		AddItem(textView, 0, 1, true).
+		AddItem(hint, 1, 0, false).
+		AddItem(btnRow, 1, 0, false)
+
+	textView.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyRune && (event.Rune() == 'c' || event.Rune() == 'C') {
+			clipboard.Write(clipboard.FmtText, []byte(text))
+			t.Notify("Copied to clipboard")
+			return nil
+		}
+		if event.Key() == tcell.KeyTab {
+			t.GetApplication().SetFocus(closeBtn)
+			return nil
+		}
+		return event
+	})
+	closeBtn.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyBacktab {
+			t.GetApplication().SetFocus(textView)
+			return nil
+		}
+		return event
+	})
+
+	modalContainer := tview.NewFlex().
+		SetDirection(tview.FlexRow).
+		AddItem(nil, 0, 1, false).
+		AddItem(tview.NewFlex().
+			SetDirection(tview.FlexColumn).
+			AddItem(nil, 0, 1, false).
+			AddItem(content, 0, 4, true).
+			AddItem(nil, 0, 1, false),
+			0, 4, true).
+		AddItem(nil, 0, 1, false)
+
+	t.components.GetMainContentPages().AddPage(pageName, modalContainer, true, true)
+	t.openModal(pageName, textView, restoreFocus)
+	motion.AccentBorder(t.GetApplication(), textView, textView)
+}
+
+// ShowActionMenu shows a modal list of actions. Esc closes without running any action.
+func (t *TUI) ShowActionMenu(title string, items []interfaces.ActionMenuItem, restoreFocus func()) {
+	colors := theme.GetCurrentPalette()
+	pageName := t.nextModalPageName("actions")
+
+	list := tview.NewList()
+	theme.StyleList(list)
+	list.SetBorder(true).
+		SetTitle(" " + title + " ").
+		SetTitleAlign(tview.AlignLeft).
+		SetTitleColor(colors.AccentBright).
+		SetBorderColor(colors.Border)
+
+	for _, item := range items {
+		action := item.Action
+		label := item.Label
+		desc := item.Description
+		if item.Danger {
+			label = fmt.Sprintf("[%s]%s[-]", theme.MarkupColor(colors.Error), label)
+		}
+		list.AddItem(label, desc, 0, func() {
+			t.CloseModal()
+			if action != nil {
+				action()
+			}
+		})
+	}
+
+	hint := tview.NewTextView().
+		SetDynamicColors(true).
+		SetTextAlign(tview.AlignCenter).
+		SetText(fmt.Sprintf("[%s]↑↓[%s] Navigate  [%s]Enter[%s] Select  [%s]Esc[%s] Close",
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted),
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted),
+			theme.MarkupColor(colors.AccentBright), theme.MarkupColor(colors.TextMuted)))
+	body := tview.NewFlex().SetDirection(tview.FlexRow)
+	body.AddItem(list, 0, 1, true)
+	body.AddItem(hint, 1, 0, false)
+
+	modalContainer := tview.NewFlex().
+		SetDirection(tview.FlexRow).
+		AddItem(nil, 0, 1, false).
+		AddItem(tview.NewFlex().
+			SetDirection(tview.FlexColumn).
+			AddItem(nil, 0, 1, false).
+			AddItem(body, 0, 3, true).
+			AddItem(nil, 0, 1, false),
+			0, 4, true).
+		AddItem(nil, 0, 1, false)
+
+	t.components.GetMainContentPages().AddPage(pageName, modalContainer, true, true)
+	t.openModal(pageName, list, restoreFocus)
+	motion.AccentBorder(t.GetApplication(), list, list)
 }
 
 // LogError logs an error
@@ -385,29 +654,39 @@ func (t *TUI) ClearStatusBar() {
 	t.components.ClearStatusBar()
 }
 
-// showSplashScreen displays the SLV logo for a couple of seconds before showing the main menu
+func (t *TUI) Notify(message string) {
+	t.components.Notify(message)
+}
+
+func (t *TUI) StartBusy(label string) {
+	t.components.StartBusy(label)
+}
+
+func (t *TUI) StopBusy() {
+	t.components.StopBusy()
+}
+
+// showSplashScreen displays the SLV logo before showing the main menu.
 func (t *TUI) showSplashScreen() {
 	colors := theme.GetCurrentPalette()
 
 	art := config.Art()
-	coloredArt := strings.ReplaceAll(art, "▓", "[#9d3a4f]▓[-]")
-	coloredArt = strings.ReplaceAll(coloredArt, "░", "[#4f5559]░[-]")
-	coloredArt = strings.ReplaceAll(coloredArt, "▒", "[#4f5559]▒[-]")
-	// Split colored art into lines for animation
-	coloredArtLines := strings.Split(coloredArt, "\n")
-
-	// Determine art dimensions to size the splash grid appropriately.
+	logoGrid := logo.Parse(art)
 	artLines := strings.Split(art, "\n")
 	artHeight := len(artLines)
 	maxWidth := 0
 	for _, line := range artLines {
-		if len(line) > maxWidth {
-			maxWidth = len(line)
+		if w := len([]rune(line)); w > maxWidth {
+			maxWidth = w
 		}
 	}
 
 	logoText := tview.NewTextView()
-	logoText.SetText("") // Start empty for animation
+	if motion.Enabled() {
+		logoText.SetText("")
+	} else {
+		logoText.SetText(logoGrid.FinalText())
+	}
 	logoText.SetDynamicColors(true)
 	logoText.SetTextAlign(tview.AlignCenter)
 	logoText.SetWrap(false)
@@ -415,46 +694,36 @@ func (t *TUI) showSplashScreen() {
 	logoText.SetBackgroundColor(colors.Background)
 
 	subtitleText := tview.NewTextView()
-	subtitleText.SetText("[#f2f2f2]Secure Local Vault[-]")
+	subtitleText.SetText(fmt.Sprintf("[%s]Secure Local Vault[-]", theme.MarkupColor(colors.AccentBright)))
 	subtitleText.SetDynamicColors(true)
 	subtitleText.SetTextAlign(tview.AlignCenter)
 	subtitleText.SetTextColor(colors.Primary)
 	subtitleText.SetBackgroundColor(colors.Background)
 
-	// Use a grid layout to center the logo both horizontally and vertically.
-	// Rows/columns with size 0 grow to fill remaining space, while the middle
-	// row/column reserves enough space for the logo itself.
+	// Center the logo both horizontally and vertically.
 	splashGrid := tview.NewGrid()
 	splashGrid.SetRows(0, artHeight+2, 1, 0)
 	splashGrid.SetColumns(0, maxWidth+4, 0)
 	splashGrid.SetBorder(true)
-	splashGrid.SetBorderColor(colors.Border)
+	splashGrid.SetBorderColor(colors.Accent)
 	splashGrid.SetBackgroundColor(colors.Background)
-
 	splashGrid.AddItem(logoText, 1, 1, 1, 1, artHeight+2, maxWidth+4, false)
 	splashGrid.AddItem(subtitleText, 2, 1, 1, 1, 1, maxWidth+4, false)
 
 	app := t.app.GetApplication()
 
-	// Set application background to ensure full screen background
-	// tview.Styles.PrimitiveBackgroundColor = colors.Background
-
-	// Fill the entire screen with black before every draw while splash is active.
+	// Fill the entire screen with the background color while splash is active.
 	app.SetBeforeDrawFunc(func(screen tcell.Screen) bool {
 		style := tcell.StyleDefault.Background(colors.Background)
 		screen.Fill(' ', style)
 		return false
 	})
 
-	// done signals the animation goroutine to stop when the splash is
-	// finished (either naturally or because the user skipped it).
 	done := make(chan struct{})
 	var finishOnce sync.Once
 
-	// finishSplash transitions from the splash screen to the main menu.
-	// It must only run once and must run on the tview event loop goroutine
-	// (either directly from an input capture, or via QueueUpdateDraw from
-	// a background goroutine).
+	// finishSplash transitions from the splash screen to the main menu and
+	// must run on the tview event loop goroutine.
 	finishSplash := func() {
 		finishOnce.Do(func() {
 			close(done)
@@ -470,46 +739,47 @@ func (t *TUI) showSplashScreen() {
 	// 1) Set splash as root
 	app.SetRoot(splashGrid, true)
 
-	// 2) Animate logo line by line, then switch to main layout
-	go func() {
-		lineDelay := 40 * time.Millisecond
-		currentText := ""
-
-		for _, line := range coloredArtLines {
+	// 2) Animate the two-tone logo filling in from opposite directions.
+	if !motion.Enabled() {
+		go func() {
 			select {
 			case <-done:
 				return
-			case <-time.After(lineDelay):
+			case <-time.After(400 * time.Millisecond):
 			}
-			currentText += line + "\n"
-
-			// Capture current text for the closure
-			textToUpdate := currentText
-			app.QueueUpdateDraw(func() {
-				logoText.SetText(textToUpdate)
-			})
-		}
-
-		// Hold for a bit after animation completes
-		select {
-		case <-done:
-			return
-		case <-time.After(500 * time.Millisecond):
-		}
-		app.QueueUpdateDraw(finishSplash)
-	}()
+			app.QueueUpdateDraw(finishSplash)
+		}()
+	} else {
+		go func() {
+			const (
+				totalFrames = 22
+				frameDelay  = 28 * time.Millisecond
+			)
+			for frame := 1; frame <= totalFrames; frame++ {
+				select {
+				case <-done:
+					return
+				case <-time.After(frameDelay):
+				}
+				progress := float64(frame) / float64(totalFrames)
+				frameText := logoGrid.RevealFrame(progress)
+				app.QueueUpdateDraw(func() {
+					logoText.SetText(frameText)
+				})
+			}
+			// Hold briefly on the completed mark before entering the dashboard.
+			select {
+			case <-done:
+				return
+			case <-time.After(360 * time.Millisecond):
+			}
+			app.QueueUpdateDraw(finishSplash)
+		}()
+	}
 
 	// 3) Allow any key to skip splash immediately.
-	//
-	// IMPORTANT: this callback runs on tview's main event loop goroutine.
-	// We must NOT call QueueUpdate/QueueUpdateDraw here — that would block
-	// waiting for the event loop to drain the updates channel, but the
-	// event loop is the goroutine we're running on, causing a self-deadlock
-	// that freezes the entire TUI. Calling finishSplash directly is safe
-	// because primitive mutations on the event loop goroutine don't race,
-	// and tview will redraw automatically once we return nil.
 	splashGrid.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		finishSplash()
-		return nil // consume key
+		return nil
 	})
 }

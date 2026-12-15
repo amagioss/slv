@@ -1,6 +1,8 @@
 package vault_browse
 
 import (
+	"fmt"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 	"slv.sh/slv/internal/tui/interfaces"
@@ -25,6 +27,7 @@ type VaultBrowsePage struct {
 	mainContent   *tview.Grid
 	directoryList *tview.List
 	fileList      *tview.List
+	filter        string
 
 	navigation *FormNavigation
 
@@ -68,7 +71,7 @@ func (vbp *VaultBrowsePage) Create() tview.Primitive {
 	// Update status bar with help text
 
 	// Create layout using BasePage method
-	vbp.SetTitle("Vault Management")
+	vbp.SetTitle(fmt.Sprintf("Vaults › %s", vbp.currentDir))
 	return vbp.CreateLayout(vbp.mainContent)
 }
 

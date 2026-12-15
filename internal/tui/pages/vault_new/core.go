@@ -14,6 +14,7 @@ import (
 	"slv.sh/slv/internal/core/profiles"
 	"slv.sh/slv/internal/core/session"
 	"slv.sh/slv/internal/core/vaults"
+	"slv.sh/slv/internal/tui/recent"
 )
 
 func (vnp *VaultNewPage) searchEnvironments(query string) {
@@ -22,8 +23,7 @@ func (vnp *VaultNewPage) searchEnvironments(query string) {
 	vnp.searchEnvMap = make(map[string]*environments.Environment) // Clear previous search results
 	profile, err := profiles.GetActiveProfile()
 	if err != nil {
-		vnp.showError(fmt.Sprintf("Error getting active profile: %v", err))
-		vnp.searchResults.AddItem("", "", 0, nil)
+		vnp.searchResults.AddItem("No active profile", "Enter an SLV public key directly and press Enter", 0, nil)
 		return
 	}
 
@@ -39,7 +39,7 @@ func (vnp *VaultNewPage) searchEnvironments(query string) {
 
 	var matchingEnvs []*environments.Environment
 
-	if strings.HasPrefix(strings.ToUpper(query), "SLV_EPK") {
+	if strings.HasPrefix(strings.ToUpper(query), "SLV_") && strings.Contains(strings.ToUpper(query), "PK_") {
 		envs, err := profile.ListEnvs()
 		if err != nil {
 			vnp.showError(fmt.Sprintf("Error listing environments: %v", err))
@@ -181,14 +181,21 @@ func (vnp *VaultNewPage) createVaultFromForm() {
 	}
 
 	if len(vnp.grantedEnvs) == 0 {
+		selfEnv := environments.GetSelf()
+		if selfEnv == nil {
+			vnp.showError("No environments granted access. Search and add an environment or public key first.")
+			return
+		}
 		vnp.GetTUI().ShowConfirmationWithFocus(
-			"No environments granted access. Please grant access to at least one environment.",
+			"No environments granted access. Create the vault sharing access with the self environment?",
 			"Create with Self Environment",
 			"Cancel",
 			func() {
-				vnp.grantedEnvs = append(vnp.grantedEnvs, environments.GetSelf())
+				vnp.grantedEnvs = append(vnp.grantedEnvs, selfEnv)
 				vnp.createVaultFromForm()
-			}, nil, nil)
+			}, nil, func() {
+				vnp.GetTUI().GetApplication().SetFocus(vnp.grantAccessForm)
+			})
 		return
 	}
 
@@ -210,15 +217,13 @@ func (vnp *VaultNewPage) createVaultFromForm() {
 		return
 	}
 
-	// Show success message
-	vnp.showSuccess(fmt.Sprintf("Vault '%s' created successfully at %s", vaultName, vaultFilePath))
-
 	// Navigate to vault details page and remove new vault page from stack
 	vnp.navigateToVaultDetails(vault, vaultFilePath)
 }
 
 // navigateToVaultDetails navigates to the vault details page and removes new vault page from stack
 func (vnp *VaultNewPage) navigateToVaultDetails(vault *vaults.Vault, vaultFilePath string) {
+	recent.Add(vaultFilePath)
 	// Show vault details page with the created vault and filepath
 	vnp.GetTUI().GetNavigation().ShowVaultDetailsWithVault(vault, vaultFilePath, true)
 
@@ -265,6 +270,11 @@ func (vnp *VaultNewPage) handleShareWithSelfChange(checked bool) {
 	if checked {
 		// Add self environment to granted access
 		selfEnv := environments.GetSelf()
+		if selfEnv == nil {
+			vnp.uncheckShareWithSelf()
+			vnp.showError("No self environment registered")
+			return
+		}
 		if selfEnv != nil {
 			// Check if self environment is already granted
 			alreadyGranted := false
@@ -413,8 +423,8 @@ func (vnp *VaultNewPage) handleSearchBarEnter() {
 	if inputField, ok := formItem.(*tview.InputField); ok {
 		text := inputField.GetText()
 
-		// Check if the text starts with "SLV_EPK"
-		if strings.HasPrefix(text, "SLV_EPK") {
+		// Check if the text is an SLV public key
+		if strings.HasPrefix(strings.ToUpper(text), "SLV_") && strings.Contains(strings.ToUpper(text), "PK_") {
 			// Extract the public key (remove "SLV_EPK" prefix)
 			publicKeyStr := strings.TrimSpace(text)
 

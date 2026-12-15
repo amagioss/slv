@@ -10,6 +10,8 @@ import (
 	"slv.sh/slv/internal/core/crypto"
 	"slv.sh/slv/internal/core/session"
 	"slv.sh/slv/internal/core/vaults"
+	"slv.sh/slv/internal/tui/recent"
+	"slv.sh/slv/internal/tui/theme"
 )
 
 // ensureDirectoryLoaded ensures a directory is loaded (lazy loading)
@@ -265,25 +267,48 @@ func (vbp *VaultBrowsePage) updateVaultFilesForDirectory(dirPath string) {
 	vbp.fileList.Clear()
 
 	// Update the title to show the directory path
-	vbp.fileList.SetTitle(fmt.Sprintf("Vault Files (%s)", dirPath))
+	title := fmt.Sprintf("Vault Files (%s)", dirPath)
+	if vbp.filter != "" {
+		title += " [filter: " + vbp.filter + "]"
+	}
+	vbp.fileList.SetTitle(title)
 
 	// Get vault files from the specified directory
 	files := vbp.getVaultFilesFromDirectory(dirPath)
+	if vbp.filter != "" {
+		filterLower := strings.ToLower(vbp.filter)
+		filtered := make([]VaultFile, 0, len(files))
+		for _, f := range files {
+			if strings.Contains(strings.ToLower(f.Name), filterLower) {
+				filtered = append(filtered, f)
+			}
+		}
+		files = filtered
+	}
 
 	if len(files) == 0 {
 		// Add "no vault files found" entry when directory is empty
+		placeholder := "📄 No vault files found"
+		if vbp.filter != "" {
+			placeholder = "📄 No vault files match filter"
+		}
+		hint := "Press a to create a vault or m for actions"
+		if vbp.filter != "" {
+			hint = "Press / to clear or change the filter"
+		}
 		vbp.fileList.AddItem(
-			"📄 No vault files found",
-			"",
+			placeholder,
+			hint,
 			0,
 			nil, // No action for this placeholder item
 		)
 	} else {
 		// Add actual vault files
 		for _, file := range files {
+			palette := theme.GetCurrentPalette()
 			if !file.IsAccessible {
 				vbp.fileList.AddItem(
-					fmt.Sprintf("📄 [lightcoral]%s[white]", file.Name),
+					fmt.Sprintf("📄 [%s]%s[%s]", theme.MarkupColor(palette.Error), file.Name, theme.MarkupColor(palette.TextPrimary)),
 					"",
 					0,
 					func() {
@@ -292,7 +317,7 @@ func (vbp *VaultBrowsePage) updateVaultFilesForDirectory(dirPath string) {
 				)
 			} else {
 				vbp.fileList.AddItem(
-					fmt.Sprintf("📄 [lightgreen]%s[white]", file.Name),
+					fmt.Sprintf("📄 [%s]%s[%s]", theme.MarkupColor(palette.Success), file.Name, theme.MarkupColor(palette.TextPrimary)),
 					"",
 					0,
 					func() {
@@ -380,7 +405,13 @@ func (vbp *VaultBrowsePage) openVaultFile(filePath string) {
 		vbp.ShowError(fmt.Sprintf("Error loading vault: %v", err))
 		return
 	}
+	if vault.IsLocked() {
+		if secretKey, err := session.GetSecretKey(); err == nil {
+			_ = vault.Unlock(secretKey)
+		}
+	}
 
+	recent.Add(filePath)
 	// Show vault details page with the loaded vault and filepath
 	vbp.GetTUI().GetNavigation().ShowVaultDetailsWithVault(vault, filePath, false)
 }

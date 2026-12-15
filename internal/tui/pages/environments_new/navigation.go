@@ -27,9 +27,9 @@ func (fn *FormNavigation) SetupNavigation() {
 // setupHelpTexts sets up help text for each step
 func (fn *FormNavigation) setupHelpTexts() {
 	fn.helpTexts[StepProviderSelection] = "Select Provider: ↑/↓: Navigate list | Enter: Select | Tab: Switch to Cancel | Esc: Cancel"
-	fn.helpTexts[StepMetadata] = "Environment Metadata: Tab: Next field | Enter: Submit | Backspace: Back"
-	fn.helpTexts[StepProviderConfig] = "Provider Configuration: Tab: Next field | Enter: Submit | Backspace: Back"
-	fn.helpTexts[StepConfirmation] = "Review Environment: Tab: Navigate | Enter: Create | Backspace: Back"
+	fn.helpTexts[StepMetadata] = "Environment Metadata: Tab: Next field | Enter: Submit | Ctrl+S: Submit | Esc: Back"
+	fn.helpTexts[StepProviderConfig] = "Provider Configuration: Tab: Next field | Enter: Submit | Ctrl+S: Submit | Esc: Back"
+	fn.helpTexts[StepConfirmation] = "Review Environment: Tab: Navigate | Enter: Create | Ctrl+S: Create | Esc: Back"
 	fn.helpTexts[StepResult] = "Environment Created: ↑/↓: Navigate table | c: Copy field | Tab: To buttons | Shift+Tab: To table"
 }
 

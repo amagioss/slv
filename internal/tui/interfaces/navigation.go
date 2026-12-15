@@ -15,6 +15,7 @@ type NavigationInterface interface {
 	ShowEnvironments(replace bool)
 	ShowNewEnvironment(replace bool)
 	ShowHelp(replace bool)
+	ShowSystem(replace bool)
 	ShowVaultDetails(replace bool)
 	ShowNewVault(replace bool)
 

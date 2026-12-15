@@ -20,7 +20,8 @@ func (vbp *VaultBrowsePage) createMainSection() *tview.Grid {
 		SetSelectedBackgroundColor(colors.ListSelectedBg).
 		SetSecondaryTextColor(colors.ListSecondaryText).
 		SetMainTextColor(colors.ListMainText).
-		SetWrapAround(false) // Disable looping behavior
+		SetWrapAround(false)
+	vbp.directoryList.SetTitleColor(colors.AccentBright).SetBorderColor(colors.Focus)
 
 	// Create the file list (right column)
 	vbp.fileList = tview.NewList()
@@ -32,7 +33,8 @@ func (vbp *VaultBrowsePage) createMainSection() *tview.Grid {
 		SetSelectedBackgroundColor(colors.ListSelectedBg).
 		SetSecondaryTextColor(colors.ListSecondaryText).
 		SetMainTextColor(colors.ListMainText).
-		SetWrapAround(false) // Disable looping behavior
+		SetWrapAround(false)
+	vbp.fileList.SetTitleColor(colors.AccentBright).SetBorderColor(colors.Border)
 
 	// Create a two-column layout using grid
 	mainContent := tview.NewGrid().

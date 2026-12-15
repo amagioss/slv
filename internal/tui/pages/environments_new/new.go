@@ -59,6 +59,7 @@ type NewEnvironmentPage struct {
 	quantumSafe      bool
 	selectedProvider string
 	providerInputs   map[string]string
+	providerConfirm  string
 	addToProfile     bool
 	createdEnv       *environments.Environment
 	secretKey        string
@@ -117,6 +118,7 @@ func (nep *NewEnvironmentPage) Refresh() {
 	nep.quantumSafe = true
 	nep.selectedProvider = ""
 	nep.providerInputs = make(map[string]string)
+	nep.providerConfirm = ""
 	nep.addToProfile = false
 	nep.createdEnv = nil
 	nep.secretKey = ""
@@ -135,19 +137,44 @@ func (nep *NewEnvironmentPage) GetTitle() string {
 	return nep.BasePage.GetTitle()
 }
 
+// HandleEscape moves back one step in the wizard; returns true if handled.
+func (nep *NewEnvironmentPage) HandleEscape() bool {
+	switch nep.currentStep {
+	case StepMetadata:
+		nep.showProviderSelection()
+		return true
+	case StepProviderConfig:
+		nep.showMetadataForm()
+		return true
+	case StepConfirmation:
+		if nep.selectedProvider == "direct" {
+			nep.showMetadataForm()
+		} else {
+			nep.showProviderConfig()
+		}
+		return true
+	case StepResult:
+		return false
+	}
+	return false
+}
+
 // updateStepIndicator updates the step indicator text
 func (nep *NewEnvironmentPage) updateStepIndicator() {
 	colors := theme.GetCurrentPalette()
 	steps := []string{"Provider", "Metadata", "Config", "Review", "Result"}
 	var parts []string
 
+	accent := theme.MarkupColor(colors.AccentBright)
+	success := theme.MarkupColor(colors.Success)
+	muted := theme.MarkupColor(colors.TextSecondary)
 	for i, step := range steps {
 		if i == nep.currentStep {
-			parts = append(parts, fmt.Sprintf("[%s]● %s[-]", colors.Accent.String(), step))
+			parts = append(parts, fmt.Sprintf("[%s::b]● %s[-:-:-]", accent, step))
 		} else if i < nep.currentStep {
-			parts = append(parts, fmt.Sprintf("[%s]✓ %s[-]", colors.Success.String(), step))
+			parts = append(parts, fmt.Sprintf("[%s]✓ %s[-]", success, step))
 		} else {
-			parts = append(parts, fmt.Sprintf("[%s]○ %s[-]", colors.TextSecondary.String(), step))
+			parts = append(parts, fmt.Sprintf("[%s]○ %s[-]", muted, step))
 		}
 	}
 

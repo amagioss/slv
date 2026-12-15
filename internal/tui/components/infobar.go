@@ -10,6 +10,7 @@ import (
 	"slv.sh/slv/internal/core/profiles"
 	"slv.sh/slv/internal/core/session"
 	"slv.sh/slv/internal/tui/interfaces"
+	"slv.sh/slv/internal/tui/motion"
 	"slv.sh/slv/internal/tui/theme"
 )
 
@@ -17,8 +18,10 @@ import (
 type InfoBar struct {
 	tui          interfaces.TUIInterface
 	primitive    tview.Primitive
+	container    *tview.Flex
 	infoTable    *tview.Table
 	versionTable *tview.Table
+	initialized  bool
 }
 
 // NewInfoBar creates a new InfoBar component
@@ -58,6 +61,7 @@ func (ib *InfoBar) createComponents() {
 		SetTitleAlign(tview.AlignCenter).
 		SetTitleColor(colors.InfobarTitle)
 
+	ib.container = flex
 	ib.primitive = flex
 }
 
@@ -118,7 +122,7 @@ func (ib *InfoBar) Refresh() {
 		row++
 
 		ib.infoTable.SetCell(row, 0, tview.NewTableCell("Type:").SetTextColor(colors.InfoTableLabel).SetMaxWidth(20))
-		ib.infoTable.SetCell(row, 1, tview.NewTableCell(envType).SetTextColor(colors.InfoTableValue))
+		ib.infoTable.SetCell(row, 1, tview.NewTableCell(envType).SetTextColor(colors.Info))
 		row++
 
 		ib.infoTable.SetCell(row, 0, tview.NewTableCell("Public Key:").SetTextColor(colors.InfoTableLabel).SetMaxWidth(20))
@@ -126,8 +130,12 @@ func (ib *InfoBar) Refresh() {
 	} else {
 		// No environment - show minimal info
 		ib.infoTable.SetCell(row, 0, tview.NewTableCell("Status:").SetTextColor(colors.InfoTableLabel).SetMaxWidth(20))
-		ib.infoTable.SetCell(row, 1, tview.NewTableCell("No self environment is set").SetTextColor(colors.InfoTableValue))
+		ib.infoTable.SetCell(row, 1, tview.NewTableCell("No self environment is set").SetTextColor(colors.Warning))
 	}
+	if ib.initialized && ib.container != nil {
+		motion.AccentBorder(ib.tui.GetApplication(), ib.container, ib.container)
+	}
+	ib.initialized = true
 }
 
 // SetFocus sets focus on the component

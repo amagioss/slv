@@ -33,6 +33,7 @@ func (vvp *VaultViewPage) SaveNavigationState() {
 		nav.SavePageState("vault_details", "itemsRow", itemsRow)
 	}
 
+	nav.SavePageState("vault_details", "itemFilter", vvp.itemFilter)
 	// Save to general page state management
 	// nav.SavePageState("vault_details", "filePath", vvp.filePath)
 }
@@ -89,6 +90,7 @@ func (vvp *VaultViewPage) RestoreNavigationState() {
 		vvp.navigation.resetSelectable()
 		vvp.navigation.focusGroup[vvp.navigation.currentFocus].(*tview.Table).SetSelectable(true, false)
 		vvp.GetTUI().GetApplication().SetFocus(vvp.navigation.focusGroup[vvp.navigation.currentFocus])
+		vvp.navigation.highlightFocus()
 		vvp.navigation.updateHelpText()
 	}
 }

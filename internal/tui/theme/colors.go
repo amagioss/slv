@@ -1,6 +1,9 @@
 package theme
 
 import (
+	"os"
+	"strings"
+
 	"github.com/gdamore/tcell/v2"
 )
 
@@ -18,9 +21,11 @@ type ColorPalette struct {
 	MainContentBorder tcell.Color
 
 	// Primary colors
-	Primary   tcell.Color
-	Secondary tcell.Color
-	Accent    tcell.Color
+	Primary      tcell.Color
+	Secondary    tcell.Color
+	Accent       tcell.Color
+	AccentBright tcell.Color
+	AccentDim    tcell.Color
 
 	// Background colors
 	Background     tcell.Color
@@ -74,21 +79,23 @@ type ColorPalette struct {
 func GetDefaultPalette() ColorPalette {
 	return ColorPalette{
 
-		//infobar colors - professional grays
-		InfobarBorder:   tcell.Color240, // Medium gray
-		InfobarTitle:    tcell.Color250, // Off-white
-		InfoTableLabel:  tcell.Color244, // Medium gray
-		InfoTableValue:  tcell.Color250, // Off-white
-		InfobarASCIIArt: tcell.Color244, // Medium gray
+		//infobar colors
+		InfobarBorder:   tcell.NewHexColor(0x5a2a35),
+		InfobarTitle:    tcell.NewHexColor(0xc96a82),
+		InfoTableLabel:  tcell.NewHexColor(0xc96a82),
+		InfoTableValue:  tcell.Color250,
+		InfobarASCIIArt: tcell.Color244,
 
-		// Main content colors - clean and minimal
-		MainContentTitle:  tcell.Color250, // Off-white
-		MainContentBorder: tcell.Color240, // Medium gray
+		// Main content colors
+		MainContentTitle:  tcell.Color250,
+		MainContentBorder: tcell.NewHexColor(0x9d3a4f),
 
-		// Primary colors - neutral professional palette
-		Primary:   tcell.Color244, // Medium gray
-		Secondary: tcell.Color240, // Medium-dark gray
-		Accent:    tcell.Color250, // Off-white
+		// Primary colors - neutral grays with a burgundy accent
+		Primary:      tcell.Color244,
+		Secondary:    tcell.Color240,
+		Accent:       tcell.NewHexColor(0x9d3a4f),
+		AccentBright: tcell.NewHexColor(0xc96a82),
+		AccentDim:    tcell.NewHexColor(0x5a2a35),
 
 		// Background colors - sophisticated dark theme
 		Background:     tcell.Color16,  // Pure black
@@ -105,43 +112,152 @@ func GetDefaultPalette() ColorPalette {
 		Error:   tcell.Color160, // Soft red
 		Info:    tcell.Color75,  // Light blue
 
-		// Border and UI colors - subtle definition
-		Border:     tcell.Color240, // Dark gray
-		BorderDark: tcell.Color232, // Very dark gray
+		// Border and UI colors
+		Border:     tcell.Color240,
+		BorderDark: tcell.Color232,
 
-		// Focus and selection - clear indication
-		Focus:     tcell.Color250, // Off-white
-		Selection: tcell.Color240, // Medium gray
+		// Focus and selection
+		Focus:     tcell.NewHexColor(0xc96a82),
+		Selection: tcell.NewHexColor(0x9d3a4f),
 
-		// Table and list specific colors - professional hierarchy
-		TableHeader: tcell.Color244, // Medium gray
-		TableLabel:  tcell.Color244, // Medium gray
-		TableValue:  tcell.Color250, // Off-white
-		TableType:   tcell.Color194, // Very light green (closest to white)
-		TableName:   tcell.Color195, // Very light blue (closest to white)
-		TableEmail:  tcell.Color250, // Off-white
-		TableKey:    tcell.Color244, // Medium gray
-		TableEmpty:  tcell.Color238, // Dark gray
-		TableMasked: tcell.Color230, // Very light yellow (closest to white)
-		TableError:  tcell.Color160, // Soft red
+		// Table and list specific colors
+		TableHeader: tcell.NewHexColor(0xc96a82),
+		TableLabel:  tcell.Color244,
+		TableValue:  tcell.Color250,
+		TableType:   tcell.Color194,
+		TableName:   tcell.Color195,
+		TableEmail:  tcell.Color250,
+		TableKey:    tcell.Color244,
+		TableEmpty:  tcell.Color238,
+		TableMasked: tcell.Color180,
+		TableError:  tcell.Color160,
 
-		// Component specific colors - consistent styling
-		ListSelectedText:   tcell.Color250, // Off-white
-		ListSelectedBg:     tcell.Color240, // Medium gray
-		ListSecondaryText:  tcell.Color244, // Medium gray
-		ListMainText:       tcell.Color250, // Off-white
-		FormLabel:          tcell.Color244, // Medium gray
-		FormFieldText:      tcell.Color244, // Medium gray
-		FormBorder:         tcell.Color244, // Medium gray
+		// Component specific colors
+		ListSelectedText:   tcell.Color255,
+		ListSelectedBg:     tcell.NewHexColor(0x9d3a4f),
+		ListSecondaryText:  tcell.Color244,
+		ListMainText:       tcell.Color250,
+		FormLabel:          tcell.Color244,
+		FormFieldText:      tcell.Color250,
+		FormBorder:         tcell.NewHexColor(0x9d3a4f),
 		FormDisabledText:   tcell.Color238, // Dark gray
 		FormDisabledBg:     tcell.Color16,  // Black
 		FormDisabledBorder: tcell.Color238, // Dark gray
 	}
 }
 
-// GetCurrentPalette returns the currently active color palette
+// GetCurrentPalette returns the currently active color palette, respecting
+// NO_COLOR and SLV_TUI_HIGH_CONTRAST.
 func GetCurrentPalette() ColorPalette {
-	// For now, return the default palette
-	// This can be extended to support theme switching
+	if strings.TrimSpace(os.Getenv("NO_COLOR")) != "" {
+		return GetNoColorPalette()
+	}
+	if isTruthy(os.Getenv("SLV_TUI_HIGH_CONTRAST")) {
+		return GetHighContrastPalette()
+	}
 	return GetDefaultPalette()
+}
+
+func isTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// GetNoColorPalette returns a grayscale palette for NO_COLOR environments.
+func GetNoColorPalette() ColorPalette {
+	p := GetDefaultPalette()
+	white := tcell.Color255
+	light := tcell.Color250
+	muted := tcell.Color244
+	dim := tcell.Color240
+	p.Primary = light
+	p.Secondary = muted
+	p.Accent = white
+	p.AccentBright = white
+	p.AccentDim = dim
+	p.Background = tcell.Color16
+	p.BackgroundDark = tcell.Color232
+	p.TextPrimary = white
+	p.TextSecondary = light
+	p.TextMuted = muted
+	p.Success = white
+	p.Warning = light
+	p.Error = white
+	p.Info = light
+	p.Border = muted
+	p.Focus = white
+	p.Selection = muted
+	p.InfobarBorder = muted
+	p.InfobarTitle = white
+	p.InfoTableLabel = light
+	p.InfoTableValue = white
+	p.MainContentTitle = white
+	p.MainContentBorder = white
+	p.TableHeader = white
+	p.TableLabel = muted
+	p.TableValue = white
+	p.TableType = light
+	p.TableName = white
+	p.TableEmail = white
+	p.TableKey = muted
+	p.TableEmpty = dim
+	p.TableMasked = light
+	p.TableError = white
+	p.ListSelectedText = tcell.Color16
+	p.ListSelectedBg = white
+	p.ListSecondaryText = light
+	p.ListMainText = white
+	p.FormLabel = light
+	p.FormFieldText = white
+	p.FormBorder = muted
+	p.FormDisabledText = dim
+	p.FormDisabledBorder = dim
+	return p
+}
+
+// GetHighContrastPalette returns a brighter, higher-contrast palette.
+func GetHighContrastPalette() ColorPalette {
+	p := GetDefaultPalette()
+	p.Background = tcell.Color16
+	p.BackgroundDark = tcell.Color16
+	p.TextPrimary = tcell.Color231
+	p.TextSecondary = tcell.Color255
+	p.TextMuted = tcell.Color250
+	p.Border = tcell.Color250
+	p.BorderDark = tcell.Color238
+	p.Focus = tcell.NewHexColor(0xff7a96)
+	p.Accent = tcell.NewHexColor(0xd44a6a)
+	p.AccentBright = tcell.NewHexColor(0xff7a96)
+	p.AccentDim = tcell.NewHexColor(0x7a2e3f)
+	p.Selection = tcell.NewHexColor(0xb83b58)
+	p.Success = tcell.Color46
+	p.Warning = tcell.Color226
+	p.Error = tcell.Color196
+	p.Info = tcell.Color39
+	p.InfobarBorder = p.AccentBright
+	p.InfobarTitle = p.AccentBright
+	p.InfoTableLabel = p.AccentBright
+	p.MainContentBorder = p.AccentBright
+	p.TableHeader = p.AccentBright
+	p.TableLabel = tcell.Color255
+	p.TableValue = tcell.Color231
+	p.TableType = tcell.Color121
+	p.TableName = tcell.Color122
+	p.TableEmail = tcell.Color231
+	p.TableKey = tcell.Color255
+	p.TableEmpty = tcell.Color250
+	p.TableMasked = tcell.Color222
+	p.TableError = p.Error
+	p.ListSelectedText = tcell.Color16
+	p.ListSelectedBg = p.AccentBright
+	p.ListSecondaryText = tcell.Color255
+	p.ListMainText = tcell.Color231
+	p.FormLabel = tcell.Color255
+	p.FormFieldText = tcell.Color231
+	p.FormBorder = p.AccentBright
+	p.FormDisabledText = tcell.Color246
+	return p
 }
